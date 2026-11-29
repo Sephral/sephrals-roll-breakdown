@@ -126,11 +126,12 @@ function customLabel() {
   return systemText("Daggerheart.CustomModifier");
 }
 
-// The label pool of a roll: the modifiers the system added in order, or for damage the breakdown it stores on the roll.
+// The label pool of a roll: the modifiers the system added in order, or the breakdown it stores on the roll. Daggerheart
+// 2.13 keeps roll.modifiers empty and lists the labelled parts in roll.breakdown, damage rolls carry options.breakdown.
 function getLabelPool(roll) {
   const options = roll?.options ?? {};
-  const fromRoll = Array.isArray(options.roll?.modifiers) ? options.roll.modifiers : null;
-  const list = fromRoll ?? (Array.isArray(options.breakdown) ? options.breakdown : []);
+  const filled = (list) => (Array.isArray(list) && list.length ? list : null);
+  const list = filled(options.roll?.modifiers) ?? filled(options.roll?.breakdown) ?? filled(options.breakdown) ?? [];
   return list.filter((entry) => entry && typeof entry === "object").map((entry) => ({ label: entry.label, value: entry.value }));
 }
 
@@ -153,9 +154,20 @@ function takeLabel(pool, cursor, value) {
   return pool[found].label;
 }
 
-function experienceNames(roll) {
+// The experiences of the rolling character. Daggerheart 2.13 no longer copies them into the roll options, so the
+// actor of the roll's source or of the message speaker fills in.
+function knownExperiences(roll, message) {
   const options = roll?.options ?? {};
-  const known = options.data?.experiences ?? roll?.data?.experiences ?? {};
+  const stored = options.data?.experiences ?? roll?.data?.experiences;
+  if (stored && typeof stored === "object" && Object.keys(stored).length) return stored;
+  const sourceActor = typeof options.source?.actor === "string" ? globalThis.fromUuidSync?.(options.source.actor, { strict: false }) : null;
+  const speakerActor = message?.speaker?.actor ? globalThis.game?.actors?.get?.(message.speaker.actor) : null;
+  return (sourceActor ?? speakerActor)?.system?.experiences ?? {};
+}
+
+function experienceNames(roll, message = null) {
+  const options = roll?.options ?? {};
+  const known = knownExperiences(roll, message);
   return (Array.isArray(options.experiences) ? options.experiences : [])
     .map((id) => known?.[id]?.name)
     .filter((name) => typeof name === "string" && name.trim())
@@ -164,12 +176,12 @@ function experienceNames(roll) {
 
 // Replaces the generic terms by the parts the roll data names. Hope, Fear, advantage and the other dice come with a label,
 // numbers with the label the system stored for them, the experiences marked as such.
-function rebuildTerms(breakdown, roll, { duality = false } = {}) {
+function rebuildTerms(breakdown, roll, { duality = false, message = null } = {}) {
   const groups = splitGroups(roll);
   if (!groups) return false;
   const pool = getLabelPool(roll);
   const cursor = { index: 0 };
-  const experiences = experienceNames(roll);
+  const experiences = experienceNames(roll, message);
   const diceOut = [];
   const modifiersOut = [];
   let seenNumber = false;
@@ -274,7 +286,7 @@ function buildTargetPills(roll, message, critical, env) {
 
 export function buildDualityBreakdown(roll, { rollIndex = 0, message = null, env = null, title = null } = {}) {
   const breakdown = parseRoll(roll, { adapterId: "daggerheart", rollIndex });
-  const rebuilt = rebuildTerms(breakdown, roll, { duality: true });
+  const rebuilt = rebuildTerms(breakdown, roll, { duality: true, message });
   const outcome = getDualityOutcome(roll);
   const reaction = isReaction(roll);
   const pills = [];
@@ -306,7 +318,7 @@ export function buildDualityBreakdown(roll, { rollIndex = 0, message = null, env
 // An action roll with a single d20, as adversaries make them (and as characters make them when a table rolls d20).
 export function buildD20Breakdown(roll, { rollIndex = 0, message = null, env = null, title = null } = {}) {
   const breakdown = parseRoll(roll, { adapterId: "daggerheart", rollIndex });
-  const rebuilt = rebuildTerms(breakdown, roll);
+  const rebuilt = rebuildTerms(breakdown, roll, { message });
   if (rebuilt) {
     // Plain dice of the attack, the generic names are fine, the system marks no roles on them
     breakdown.diceTerms.forEach((term) => { term.notes = []; });

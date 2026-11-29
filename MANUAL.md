@@ -156,7 +156,7 @@ The short line lists the modifiers and the advantage die and leaves out Hope and
 
 Damage and resource names follow the system's own texts and can stay English in other languages.
 
-Tested with Daggerheart 2.12.9 on Foundry 14.370.
+Tested with Daggerheart 2.13.4 on Foundry 14.371.
 
 ### Tormenta20
 
