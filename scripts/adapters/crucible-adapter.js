@@ -264,11 +264,27 @@ function computeDamage(damage) {
 
   const { overflow = 1, base = 0, bonus = 0, resistance = 0, restoration = false } = damage;
   let { multiplier = 1 } = damage;
-  if (overflow < 0) multiplier = Math.max(multiplier, 1);
+  if (overflow < 0) multiplier = 1; // Crucible 0.12: no multiplier on misses and glancing blows
   const preMitigation = (overflow * multiplier) + base + bonus;
   if (preMitigation <= 0) return 0;
   const postMitigation = restoration ? preMitigation : preMitigation - resistance;
   return clamp(postMitigation, 0, 2 * preMitigation);
+}
+
+// The multiplier the system really applied to the overflow. On a negative overflow Crucible 0.11 kept multipliers
+// above one, 0.12 ignores the multiplier: ask the system's own formula instead of guessing the version.
+function effectiveMultiplier(overflow, multiplier) {
+  if (!(overflow < 0) || multiplier === 1) return multiplier;
+  const systemCompute = globalThis.crucible?.api?.models?.CrucibleAction?.computeDamage;
+  if (typeof systemCompute === "function") {
+    try {
+      const probe = systemCompute({ overflow: -1, multiplier, base: 100 });
+      if (Number.isFinite(probe)) return 100 - probe;
+    } catch {
+      // fall through to the current rule
+    }
+  }
+  return 1;
 }
 
 function getDamageTypeLabel(damage) {
@@ -286,7 +302,7 @@ function buildDamageSection(data) {
   if (total === null) return null;
 
   const overflow = toFiniteNumber(damage.overflow);
-  const multiplier = toFiniteNumber(damage.multiplier) ?? 1;
+  const multiplier = effectiveMultiplier(overflow, toFiniteNumber(damage.multiplier) ?? 1);
   const base = toFiniteNumber(damage.base);
   const bonus = toFiniteNumber(damage.bonus);
   const items = [];
