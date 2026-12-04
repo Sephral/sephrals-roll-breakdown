@@ -202,6 +202,15 @@ export function sampleCards(words = {}) {
   const shot = buildRoll([die(20, [kept(13)]), num(4, w.dexterity), prof()], { type: "attack", target: 14 });
   const arrow = buildRoll([die(6, [kept(5)], { label: w.bow }), num(4, w.dexterity)], { type: "damage" });
 
+  // A miss by 2 against AC 20: what would have changed it, and what the roller still has (a made-up character)
+  const near = buildRoll([die(20, [kept(12)]), num(3, w.strength), prof()], { type: "attack", target: 20 });
+  const nearRoller = {
+    type: "character",
+    system: { attributes: { inspiration: true } },
+    items: [{ type: "feat", system: { identifier: "lucky", uses: { max: 3, value: 2 } } }],
+    effects: []
+  };
+
   const gmHit = buildRoll([die(20, [kept(18)]), num(7, w.strength)], { type: "attack", target: 16 });
 
   return [
@@ -211,6 +220,7 @@ export function sampleCards(words = {}) {
     { id: "save", kind: "save", rolls: [save], flavor: w.saveRoll, speaker: "sela" },
     { id: "check", kind: "skill", rolls: [check], flavor: w.checkRoll, speaker: "sela" },
     { id: "two", kind: "attack", rolls: [shot, arrow], flavor: `${w.bow}: ${w.attackRoll}`, speaker: "sela" },
+    { id: "turning", kind: "attack", rolls: [near], flavor: `${w.weapon}: ${w.attackRoll}`, speaker: "ari", turning: { roller: nearRoller } },
     { id: "gm", kind: "attack", rolls: [gmHit], flavor: w.attackRoll, speaker: "troll", gm: true }
   ];
 }

@@ -240,6 +240,20 @@
   font-weight: 600;
 }
 
+/* What would have changed the roll: one or two short lines under the chance. */
+.srb-breakdown__turning {
+  margin-top: 0.2rem;
+  font-size: 0.8rem;
+  opacity: 0.85;
+  cursor: help;
+}
+
+.srb-breakdown__turning-line {
+  padding-left: 0.5rem;
+  border-left: 2px solid currentColor;
+  margin-top: 0.1rem;
+}
+
 /* The gear at the end of the panel opens the module settings. The clover next to it opens the dice luck. */
 .srb-breakdown__tools {
   display: flex;

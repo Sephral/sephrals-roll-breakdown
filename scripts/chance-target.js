@@ -14,7 +14,8 @@ function finite(value) {
 }
 
 // The target number of a roll the system knows, with whether the current user may see it.
-// Returns { value, kind: "dc" | "ac", known, needs } or null. needs is the critical rule of the roll.
+// Returns { value, kind: "dc" | "ac", known, needs } or null. needs is the critical rule of the roll. rollType, critFrom,
+// fumble and actor (the uuid of the one target of a dnd5e attack) are for the turning points.
 export function findTarget({ roll, message, systemId, env = {} }) {
   const isGM = Boolean(env.isGM);
   if (systemId === "daggerheart") {
@@ -48,12 +49,12 @@ export function findTarget({ roll, message, systemId, env = {} }) {
       // The armor class of a player character is known at the table, the one of a monster is the GM's secret
       const uuid = only?.actor ?? only?.uuid ?? null;
       const owned = uuid ? Boolean(env.actorHasPlayerOwner?.(uuid)) : false;
-      return { value: ac, kind: "ac", known: isGM || owned, needs: NATURAL_RULES.attack(critFrom, fumble) };
+      return { value: ac, kind: "ac", known: isGM || owned, needs: NATURAL_RULES.attack(critFrom, fumble), rollType: type, critFrom, fumble, actor: uuid };
     }
     if (optionTarget !== null) {
       // dnd5e marks success and failure on the card only for rolls that are not private, so the number is no secret there
       const open = !message?.blind && !(Array.isArray(message?.whisper) && message.whisper.length > 0);
-      return { value: optionTarget, kind: "dc", known: isGM || open, needs: null };
+      return { value: optionTarget, kind: "dc", known: isGM || open, needs: null, rollType: type };
     }
     return null;
   }
@@ -64,7 +65,7 @@ export function findTarget({ roll, message, systemId, env = {} }) {
     const value = finite(dc?.value);
     if (value === null) return null;
     const known = isGM || dc.visible === true || env.pf2eShowsDcs === true;
-    return { value, kind: "dc", known, needs: NATURAL_RULES.degree() };
+    return { value, kind: "dc", known, needs: NATURAL_RULES.degree(), rollType: context?.type ?? null };
   }
   return null;
 }

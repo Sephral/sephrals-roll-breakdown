@@ -11,6 +11,25 @@ import { countFeature } from "./usage.mjs";
 export const TESTED_VERSIONS = Object.freeze({ core: "14.371", dnd5e: "6.1.2", crucible: "0.12.0", daggerheart: "2.13.4", pf2e: "8.7.2", sf2e: "1.7.2", swade: "6.0.4", tormenta20: "1.6.7" });
 const SUPPORTED_SYSTEMS = ["dnd5e", "crucible", "daggerheart", "pf2e", "sf2e", "swade", "tormenta20"];
 
+// The system data the turning points read (spell preparation and slots, inspiration, hero points). Systems without hints pass.
+function turningPointData() {
+  try {
+    if (game.system.id === "dnd5e") {
+      const spell = CONFIG.Item?.dataModels?.spell?.schema?.fields;
+      const inspiration = CONFIG.Actor?.dataModels?.character?.schema?.getField?.("attributes.inspiration");
+      return Boolean(spell?.method && spell?.prepared && inspiration && CONFIG.DND5E?.spellcasting?.spell);
+    }
+    if (game.system.id === "pf2e" || game.system.id === "sf2e") {
+      const hero = Array.from(game.actors ?? []).find((actor) => actor.type === "character");
+      return !hero || Number.isFinite(Number(hero.system?.resources?.heroPoints?.value));
+    }
+  } catch (error) {
+    console.warn(`${MODULE_ID} | Self-test could not read the data of the turning points`, error);
+    return false;
+  }
+  return true;
+}
+
 async function checkIntegrations(service) {
   const problems = [];
   let checks = 0;
@@ -64,6 +83,7 @@ async function checkIntegrations(service) {
     console.warn(`${MODULE_ID} | Self-test could not load the panel template`, error);
   }
   check(template, "Template");
+  check(turningPointData(), "TurningPoints");
   return { problems, checks, latest };
 }
 

@@ -2,7 +2,10 @@ import { normalizeBreakdown } from "./adapter-registry.js";
 import { MODULE_ID, getRenderOptions, hasOwnSettings, localize, openModuleSettings } from "./settings.js";
 import { buildSummaryLine, showsLine, showsToggleLabel } from "./summary-line.js";
 import { attachLineHover } from "./line-hover.js";
-import { describeChance, resolveChance } from "./chance-target.js";
+import { describeChance, findTarget, resolveChance } from "./chance-target.js";
+import { buildTurningPoints, TURNING_MODES } from "./turning-points.js";
+import { naturalFromRoll } from "./luck.js";
+import { getSpeakerActor } from "./roll-actors.js";
 import { daggerheartHidesTargets } from "./daggerheart-targets.js";
 import { openLuck } from "./luck-app.js";
 import { countFeature } from "./usage.mjs";
@@ -131,6 +134,94 @@ function buildChance(message, breakdown, rolls, options) {
   }
 }
 
+function getTurningWords() {
+  const degrees = (group) => ({
+    criticalSuccess: localize(`Turning.${group}.CriticalSuccess`),
+    success: localize(`Turning.${group}.Success`),
+    failure: localize(`Turning.${group}.Failure`),
+    criticalFailure: localize(`Turning.${group}.CriticalFailure`)
+  });
+  const reaction = game.i18n?.localize?.("DND5E.Reaction");
+  return {
+    moreHit: localize("Turning.MoreHit"),
+    moreSuccess: localize("Turning.MoreSuccess"),
+    lessMiss: localize("Turning.LessMiss"),
+    lessFail: localize("Turning.LessFail"),
+    onlyCrit: localize("Turning.OnlyCrit"),
+    degreeMore: localize("Turning.DegreeMore"),
+    degreeLess: localize("Turning.DegreeLess"),
+    degreeFor: degrees("DegreeFor"),
+    degreeWas: degrees("DegreeWas"),
+    still: localize("Turning.Still"),
+    inspiration: localize("Turning.Inspiration"),
+    lucky: localize("Turning.Lucky"),
+    bardic: localize("Turning.Bardic"),
+    heroPoint: localize("Turning.HeroPoint"),
+    shield: localize("Turning.Shield"),
+    reaction: reaction && reaction !== "DND5E.Reaction" ? reaction : "Reaction"
+  };
+}
+
+// Hints about the state of a character only make sense while the roll is fresh: a card from last week does not offer a reroll.
+const RESOURCE_MAX_AGE_MS = 10 * 60 * 1000;
+
+function actorOfUuid(uuid) {
+  if (!uuid) return null;
+  try {
+    const document = globalThis.fromUuidSync?.(uuid);
+    return document?.actor ?? (document?.documentName === "Actor" ? document : null);
+  } catch {
+    return null;
+  }
+}
+
+function isOwnedByViewer(actor) {
+  try {
+    return Boolean(actor && (actor.isOwner || actor.testUserPermission?.(game.user, "OWNER")));
+  } catch {
+    return false;
+  }
+}
+
+// The turning points of one roll: a list of short lines for the panel, or null.
+function buildTurning(message, breakdown, rolls, options) {
+  if (options.showTurning === false || options.turningMode === TURNING_MODES.OFF) return null;
+  // A sample card (made-up data of a dnd5e roll) works in every world
+  const sample = message?.flags?.[MODULE_ID]?.sample ? message.flags[MODULE_ID].sampleTurning ?? null : null;
+  const systemId = sample ? "dnd5e" : game.system?.id;
+  if (!["dnd5e", "pf2e", "sf2e"].includes(systemId)) return null;
+  const roll = Array.isArray(rolls) ? rolls[breakdown.rollIndex ?? 0] : null;
+  if (!roll) return null;
+  try {
+    const found = findTarget({ roll, message, systemId, env: getChanceEnvironment() });
+    if (!found || found.skip || !Number.isFinite(found.value)) return null;
+    if (systemId === "dnd5e" && found.rollType === "death") return null;
+    const attack = systemId === "dnd5e" ? found.rollType === "attack" : /attack/.test(String(found.rollType ?? ""));
+    const fresh = Boolean(sample) || Date.now() - Number(message.timestamp ?? 0) < RESOURCE_MAX_AGE_MS;
+    const roller = fresh ? (sample?.roller ?? getSpeakerActor(message)) : null;
+    const targetActor = fresh && attack && systemId === "dnd5e" ? (sample?.target ?? actorOfUuid(found.actor)) : null;
+    const gm = Boolean(game.user?.isGM) || Boolean(sample);
+    const result = buildTurningPoints({
+      system: systemId,
+      kind: attack ? "attack" : "check",
+      total: Number(roll.total),
+      natural: naturalFromRoll(roll),
+      target: { value: found.value, known: found.known || Boolean(sample) },
+      critFrom: found.critFrom ?? 20,
+      fumble: found.fumble ?? 1,
+      mode: options.turningMode,
+      viewer: { isGM: gm, ownsRoller: Boolean(sample) || isOwnedByViewer(roller), ownsTarget: isOwnedByViewer(targetActor) },
+      roller,
+      targetActor,
+      words: getTurningWords()
+    });
+    return result.lines.length ? result.lines : null;
+  } catch (error) {
+    console.warn(`${MODULE_ID} | The turning points could not be worked out`, error);
+    return null;
+  }
+}
+
 function buildTemplateData(message, rawBreakdowns, options, expanded, rolls = null) {
   const breakdowns = rawBreakdowns.map(normalizeBreakdown);
   const labels = {
@@ -172,6 +263,7 @@ function buildTemplateData(message, rawBreakdowns, options, expanded, rolls = nu
     // Without a line the toggle always keeps its text, otherwise there would be nothing to click
     showToggleLabel: !line || showsToggleLabel(options.cardDisplay),
     labels,
+    turningHint: localize("Turning.Hint"),
     settingsLabel: hasOwnSettings() ? localize("Chat.Settings") : null,
     luckLabel: localize("Luck.Title"),
     breakdowns: breakdowns.map((breakdown, index) => ({
@@ -215,7 +307,8 @@ function buildTemplateData(message, rawBreakdowns, options, expanded, rolls = nu
         : [],
       totalStaticModifierText: formatSignedNumber(breakdown.totalStaticModifier),
       rollTotalText: breakdown.rollTotal === null ? null : String(breakdown.rollTotal),
-      chance: buildChance(message, breakdown, rolls, options)
+      chance: buildChance(message, breakdown, rolls, options),
+      turning: buildTurning(message, breakdown, rolls, options)
     }))
   };
 }
@@ -231,6 +324,8 @@ export class ChatCardRenderer {
     this.countedHovers = new Set();
     // And the chance line
     this.countedChances = new Set();
+    // And the turning points
+    this.countedTurning = new Set();
   }
 
   async appendBreakdown(message, html, breakdowns, options, context = {}) {
@@ -260,6 +355,10 @@ export class ChatCardRenderer {
     if (!isSample && templateData.breakdowns.some((entry) => entry.chance) && !this.countedChances.has(message.id)) {
       this.countedChances.add(message.id);
       countFeature(MODULE_ID, "chanceShown");
+    }
+    if (!isSample && templateData.breakdowns.some((entry) => entry.turning) && !this.countedTurning.has(message.id)) {
+      this.countedTurning.add(message.id);
+      countFeature(MODULE_ID, "turningShown");
     }
     if (templateData.lineHover && panel) {
       attachLineHover(panel, {

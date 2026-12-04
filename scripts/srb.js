@@ -97,8 +97,8 @@ Hooks.once("init", () => {
   registerSettings();
   registerDebug(service);
   registerUsage(MODULE_ID, {
-    features: ["panelOpened", "panelSettings", "lineShown", "lineClicked", "lineHovered", "selfTestRun", "gmRollHidden", "chanceShown", "luckViewed"],
-    settings: [SETTINGS.CARD_DISPLAY, SETTINGS.LINE_HOVER, SETTINGS.SHOW_CHANCE, SETTINGS.VISIBILITY, SETTINGS.DEFAULT_EXPANDED, SETTINGS.HIDE_NPC_ROLLS, SETTINGS.GM_ROLL_PRIVACY, SETTINGS.GM_ROLL_PUBLIC, SETTINGS.GM_ROLL_PRIVATE]
+    features: ["panelOpened", "panelSettings", "lineShown", "lineClicked", "lineHovered", "selfTestRun", "gmRollHidden", "chanceShown", "turningShown", "luckViewed"],
+    settings: [SETTINGS.CARD_DISPLAY, SETTINGS.LINE_HOVER, SETTINGS.SHOW_CHANCE, SETTINGS.TURNING_POINTS, SETTINGS.SHOW_TURNING, SETTINGS.VISIBILITY, SETTINGS.DEFAULT_EXPANDED, SETTINGS.HIDE_NPC_ROLLS, SETTINGS.GM_ROLL_PRIVACY, SETTINGS.GM_ROLL_PUBLIC, SETTINGS.GM_ROLL_PRIVATE]
   });
   void ensureModuleTranslationsLoaded();
   void ensureSystemTranslationsLoaded();

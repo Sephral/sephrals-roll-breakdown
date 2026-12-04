@@ -51,6 +51,36 @@ Players only get a number they may know. The chance against a target number need
 
 The GM sees every chance. The setting `Show the chance` (client setting, default on) turns the line off for you. The Roll Breakdown API is not changed by this: the line is computed when the card is drawn and is not stored on the message.
 
+## Turning points
+
+For a d20 attack, check or save against a known AC or DC, the panel (and so the hover preview) adds one or two short lines about what would have changed the result. They sit below the chance line and are never extra chat messages.
+
+Generic hints, from the numbers of the roll alone:
+
+* a miss by 5 or less: `2 more would have hit` (an attack) or `2 more would have succeeded` (a save or check)
+* a hit or success by less than 3: `2 less would have missed` or `1 less would have failed`
+* a miss that only a critical hit can turn: `Only a natural 20 hits` (`19–20` with a wider critical range)
+* Pathfinder 2e: `4 more for a critical success` for the next degree when it is within 5, and `1 less would have been a failure` for the degree below when it is within 2. A natural 20 or 1 counts the way the system counts it. Nothing is said when a natural result already hit the end of the scale.
+
+Hints about what a character still has (a second line):
+
+* D&D 5e, attacker or roller, on a miss or failed save or check by 8 or less: Heroic Inspiration (the actor has it), a Luck Point of the Lucky feat (uses left) and an active Bardic Inspiration effect when its die can cover the gap. `Still possible: Heroic Inspiration (reroll), a Luck Point (reroll)`
+* D&D 5e, defender, on a hit of an attack that beat the AC by less than 5 and is no critical hit: `Shield would turn this hit into a miss`, when the defender has the Shield spell prepared (or always prepared), a spell slot left (or an at will spell, or an innate one with uses left) and has not used the reaction.
+* Pathfinder 2e, roller, on a failure or critical failure: `A Hero Point is still available for a reroll` for a character with hero points left.
+
+How the data is read: features are found by `item.system.identifier` (the slug of the item name unless changed): `lucky` for the Lucky feat (a feat with limited uses, `system.uses.value` or `max - spent`), `shield` for the spell. Heroic Inspiration is `system.attributes.inspiration` of a character. Spell slots are `system.spells.spell1` to `spell9` and `pact`, the way of casting `system.method` (`spell`, `pact`, `innate`, `atwill`, `ritual`) and `system.prepared` (0 unprepared, 1 prepared, 2 always prepared) of the spell. D&D 5e keeps no count of reactions, so a reaction counts as used only when the actor has an effect or status named Reaction (the convention of effect libraries and automation modules). Bardic Inspiration has no fixed data in D&D 5e: an active, enabled effect named Bardic Inspiration counts, and its die is read from a dice term in its changes (`+1d6`), the effect flag `flags.dnd5e.bardicInspiration` or the name (`Bardic Inspiration (d8)`). Pathfinder 2e hero points are `system.resources.heroPoints.value` of a character.
+
+Not covered: the Battle Master's Precision Attack (the superiority die size and the maneuver have no fixed item data across the D&D 5e content), and Defensive Duelist (no reliable data about a wielded finesse weapon and the reaction). They are left out rather than guessed.
+
+Who sees what:
+
+* Everything needs a number the user may know, exactly like the chance line: the armor class of a monster is the GM's secret, so a player attacking a monster gets no turning point. The GM always sees them.
+* Hints about a character's resources (inspiration, luck, a spell, hero points) show only to the GM and the owners of that character. A defender's Shield is shown to the owners of the defender, never to the attacker's player, and a monster's spells are never mentioned to players.
+* Resource hints appear only on cards that are less than 10 minutes old, so an old card never offers a reroll the player no longer has the moment for. The hints are computed on every client when the card is drawn, from the current state of the actors, and are not stored on the message.
+* The panel itself follows `Breakdown visibility`, `Hide the breakdown of NPC and GM rolls` and `Hide GM rolls from players`: a card without a panel has no turning point.
+
+Settings: `Turning points` (world, `Off`, `GM only` or `Owners and GM`, default `Owners and GM`) and `Show turning points` (client, default on). The Roll Breakdown API is not changed by this. Systems other than D&D 5e, Pathfinder 2e and Starfinder 2e show no turning points. Starfinder 2e uses the Pathfinder 2e rules for the degree hints and the hero point line.
+
 ## My dice luck
 
 The clover button next to the gear at the bottom of an open panel, and the entry `My dice luck` in the module settings (for every player), open a small window with the natural d20 results of the player against the expected average of 10.5: the average, the number of rolls, the natural 20s and 1s (each with the number to expect), for tonight and overall, a curve of the average through tonight's rolls and one plain sentence about it.
@@ -202,6 +232,7 @@ Names of bonuses from the system or from other modules only appear when the roll
 * `Breakdown on the card` is a client setting, so every player picks their own: `Short line and breakdown button` (default), `Short line only` (a click on the line opens the panel) or `Breakdown button only` (as in earlier versions).
 * `Preview on hover` is a client setting (default on): the full breakdown as a popover while the pointer rests on the short line or the line has keyboard focus. Off, the line shows its native tooltip again.
 * `Show the chance` is a client setting (default on): the line about how likely the roll was, see [The chance of a roll](#the-chance-of-a-roll).
+* `Turning points` is a world setting: `Off`, `GM only` or `Owners and GM` (default). `Show turning points` is a client setting (default on). See [Turning points](#turning-points).
 * `My dice luck` opens the window with your natural d20 results, see [My dice luck](#my-dice-luck).
 * `Expanded by default` opens the breakdown automatically for new supported messages.
 * `Breakdown visibility` is a world setting that decides who sees the panel: `GM only`, `Owners and GM` or `Everyone`. Owners are players who made the roll or own the speaking actor. Existing worlds keep their previous choice.
@@ -255,9 +286,9 @@ The module can take part in a small usage report shared by all of Sephral’s mo
 With the GM’s consent only the active GM’s browser counts, and it sends at most one report a day. The counts are kept in a hidden world setting, so all browsers and computers of the GM count together, and turning the statistics off deletes them. A copy of a world gets its own world ID. The question lists everything the report contains, from the Foundry version to a random world ID. For Roll Breakdown it holds:
 
 * on how many of the last 30 days the module was used
-* how often a short line is shown, a panel is opened (also by a click on the line), a preview is shown by hovering the line (once per card and session), a chance line is shown (once per card and session), the dice luck window is opened, the settings are opened from a panel and the self test runs
+* how often a short line is shown, a panel is opened (also by a click on the line), a preview is shown by hovering the line (once per card and session), a chance line is shown (once per card and session), a turning point is shown (once per card and session), the dice luck window is opened, the settings are opened from a panel and the self test runs
 * how often the GM makes a roll that players see without formula and dice or not at all
-* the settings *Breakdown on the card*, *Preview on hover*, *Show the chance*, *Breakdown visibility*, *Expanded by default*, *Hide the breakdown of NPC and GM rolls*, *Hide GM rolls from players*, *Hide formula and dice of GM rolls* and *Remove private GM rolls* (only the chosen option)
+* the settings *Breakdown on the card*, *Preview on hover*, *Show the chance*, *Turning points*, *Show turning points*, *Breakdown visibility*, *Expanded by default*, *Hide the breakdown of NPC and GM rolls*, *Hide GM rolls from players*, *Hide formula and dice of GM rolls* and *Remove private GM rolls* (only the chosen option)
 * where errors occur in the module code: file, line, error type and whether the error arose in the module itself, in Foundry, in the game system or in another module, never the error message or the name of another module
 
 No names, chat messages, notes, dice results or other content of the world are sent.
@@ -315,7 +346,7 @@ The stored copy is in `flags.sephrals-roll-breakdown.breakdown` of the chat mess
 
 ## Sample windows
 
-`game.modules.get("sephrals-roll-breakdown").api.samples()` lists chat cards with made-up rolls (attack, critical hit, damage, saving throw, skill check, a card with two rolls, a GM roll as players see it) and the `My dice luck` window with made-up numbers, for translators and testers. Every entry has `id`, `label`, `group` and `open()`. Nothing is saved, no chat message is created and no usage counter counts.
+`game.modules.get("sephrals-roll-breakdown").api.samples()` lists chat cards with made-up rolls (attack, critical hit, damage, saving throw, skill check, a card with two rolls, an attack that just missed with turning points, a GM roll as players see it) and the `My dice luck` window with made-up numbers, for translators and testers. Every entry has `id`, `label`, `group` and `open()`. Nothing is saved, no chat message is created and no usage counter counts.
 
 ## Debug file
 

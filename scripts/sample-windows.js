@@ -75,7 +75,7 @@ function buildMessage(card, index) {
     author: game.user.id,
     timestamp: Date.now(),
     rolls,
-    flags: { [MODULE_ID]: { [SAMPLE_FLAG]: true, [STORE_KEY]: stored } }
+    flags: { [MODULE_ID]: { [SAMPLE_FLAG]: true, [STORE_KEY]: stored, ...(card.turning ? { sampleTurning: card.turning } : {}) } }
   });
 }
 
@@ -132,6 +132,7 @@ export function sampleWindows() {
     save: "Sample.CardSave",
     check: "Sample.CardCheck",
     two: "Sample.CardTwo",
+    turning: "Sample.CardTurning",
     gm: "Sample.CardGm"
   };
   // The cards are built again on every render, so they follow the language while one types.

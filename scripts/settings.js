@@ -1,5 +1,6 @@
 import { registerDebugMenu } from "./debug-file.mjs";
 import { refreshLuckWindow } from "./luck-app.js";
+import { DEFAULT_TURNING_MODE, TURNING_MODES, normalizeTurningMode } from "./turning-points.js";
 import { CARD_DISPLAY, DEFAULT_CARD_DISPLAY, normalizeCardDisplay } from "./summary-line.js";
 
 export const MODULE_ID = "sephrals-roll-breakdown";
@@ -11,6 +12,8 @@ export const SETTINGS = {
   LINE_HOVER: "lineHover",
   LOOK: "look",
   SHOW_CHANCE: "showChance",
+  TURNING_POINTS: "turningPoints",
+  SHOW_TURNING: "showTurning",
   LUCK_EVENING: "luckEvening",
   DEFAULT_EXPANDED: "defaultExpanded",
   VISIBILITY: "visibility",
@@ -273,6 +276,21 @@ export function registerSettings() {
   });
   applyLook(getRegisteredSettingValue(SETTINGS.LOOK, LOOKS.CHAT));
   registerBooleanSetting(SETTINGS.SHOW_CHANCE, "Settings.ShowChance.Name", "Settings.ShowChance.Hint", true, "client", refreshChatMessages);
+  game.settings.register(MODULE_ID, SETTINGS.TURNING_POINTS, {
+    name: localize("Settings.TurningPoints.Name"),
+    hint: localize("Settings.TurningPoints.Hint"),
+    scope: "world",
+    config: true,
+    type: String,
+    default: DEFAULT_TURNING_MODE,
+    choices: {
+      [TURNING_MODES.OFF]: localize("TurningPoints.Off"),
+      [TURNING_MODES.GM]: localize("TurningPoints.Gm"),
+      [TURNING_MODES.OWNERS]: localize("TurningPoints.Owners")
+    },
+    onChange: refreshChatMessages
+  });
+  registerBooleanSetting(SETTINGS.SHOW_TURNING, "Settings.ShowTurning.Name", "Settings.ShowTurning.Hint", true, "client", refreshChatMessages);
   game.settings.register(MODULE_ID, SETTINGS.LUCK_EVENING, { scope: "world", config: false, type: Number, default: 0, onChange: () => refreshLuckWindow() });
   registerBooleanSetting(SETTINGS.DEFAULT_EXPANDED, "Settings.DefaultExpanded.Name", "Settings.DefaultExpanded.Hint", false);
   game.settings.register(MODULE_ID, SETTINGS.VISIBILITY, {
@@ -430,6 +448,8 @@ export function getRenderOptions() {
     cardDisplay: normalizeCardDisplay(getRegisteredSettingValue(SETTINGS.CARD_DISPLAY, DEFAULT_CARD_DISPLAY)),
     lineHover: getRegisteredSettingValue(SETTINGS.LINE_HOVER, true) !== false,
     showChance: getRegisteredSettingValue(SETTINGS.SHOW_CHANCE, true) !== false,
+    turningMode: normalizeTurningMode(getRegisteredSettingValue(SETTINGS.TURNING_POINTS, DEFAULT_TURNING_MODE)),
+    showTurning: getRegisteredSettingValue(SETTINGS.SHOW_TURNING, true) !== false,
     defaultExpanded: Boolean(getSetting(SETTINGS.DEFAULT_EXPANDED)),
     showUnknown: Boolean(getSetting(SETTINGS.SHOW_UNKNOWN))
   };

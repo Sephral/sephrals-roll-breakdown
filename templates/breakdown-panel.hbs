@@ -159,6 +159,12 @@
           <div class="srb-breakdown__chance srb-breakdown__chance--{{breakdown.chance.kind}}" {{#if breakdown.chance.hint}}data-tooltip="{{breakdown.chance.hint}}"{{/if}}>{{breakdown.chance.text}}</div>
         {{/if}}
 
+        {{#if breakdown.turning}}
+          <div class="srb-breakdown__turning" data-tooltip="{{../turningHint}}">
+            {{#each breakdown.turning}}<div class="srb-breakdown__turning-line">{{this}}</div>{{/each}}
+          </div>
+        {{/if}}
+
         <div class="srb-breakdown__summary srb-breakdown__summary--footer">
           <div class="srb-breakdown__summary-side">
             {{#each breakdown.pills as |pill|}}
