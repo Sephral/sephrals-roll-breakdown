@@ -239,9 +239,12 @@ export function buildTurningPoints(input = {}) {
     if (missed && (gm || viewer.ownsRoller) && input.roller) {
       const state = dnd5eAttackerState(input.roller);
       const need = dc - total;
+      // Rerolls are named once: "reroll (Heroic Inspiration, Luck Point)"
+      const rerolls = [];
+      if (state.inspiration && need <= NEAR.reroll) rerolls.push(words.inspiration);
+      if (state.lucky && need <= NEAR.reroll) rerolls.push(words.lucky);
       const options = [];
-      if (state.inspiration && need <= NEAR.reroll) options.push(words.inspiration);
-      if (state.lucky && need <= NEAR.reroll) options.push(words.lucky);
+      if (rerolls.length) options.push(words.reroll ? fill(words.reroll, { list: rerolls.join(", ") }) : rerolls.join(", "));
       if (state.bardic && !fumbled && need > 0 && need <= state.bardic) options.push(fill(words.bardic, { die: `d${state.bardic}` }));
       const shown = options.filter(Boolean);
       if (shown.length) result.lines.push(fill(words.still, { list: shown.join(", ") }));

@@ -2,6 +2,7 @@ import { registerDebugMenu } from "./debug-file.mjs";
 import { refreshLuckWindow } from "./luck-app.js";
 import { DEFAULT_TURNING_MODE, TURNING_MODES, normalizeTurningMode } from "./turning-points.js";
 import { CARD_DISPLAY, DEFAULT_CARD_DISPLAY, normalizeCardDisplay } from "./summary-line.js";
+import { DEFAULT_LINE_PARTS, parseLineParts, serializeLineParts } from "./line-parts.js";
 
 export const MODULE_ID = "sephrals-roll-breakdown";
 
@@ -10,6 +11,10 @@ export const SETTINGS = {
   ENABLED: "enabled",
   CARD_DISPLAY: "cardDisplay",
   LINE_HOVER: "lineHover",
+  // The parts of the short line: the world default, whether this user follows it, and the user's own choice
+  LINE_PARTS: "lineParts",
+  LINE_FOLLOW: "lineFollow",
+  LINE_OWN: "lineOwn",
   LOOK: "look",
   SHOW_CHANCE: "showChance",
   TURNING_POINTS: "turningPoints",
@@ -263,6 +268,15 @@ export function registerSettings() {
     },
     onChange: refreshChatMessages
   });
+  const defaultParts = serializeLineParts(DEFAULT_LINE_PARTS);
+  // The cards show the new line and an open window of the line shows the new state (it is loaded only once somebody opens it)
+  const lineChanged = () => {
+    refreshChatMessages();
+    void import("./line-app.js").then((module) => module.refreshLineApp()).catch(() => {});
+  };
+  game.settings.register(MODULE_ID, SETTINGS.LINE_PARTS, { scope: "world", config: false, type: String, default: defaultParts, onChange: lineChanged });
+  game.settings.register(MODULE_ID, SETTINGS.LINE_FOLLOW, { scope: "client", config: false, type: Boolean, default: true, onChange: lineChanged });
+  game.settings.register(MODULE_ID, SETTINGS.LINE_OWN, { scope: "client", config: false, type: String, default: defaultParts, onChange: lineChanged });
   registerBooleanSetting(SETTINGS.LINE_HOVER, "Settings.LineHover.Name", "Settings.LineHover.Hint", true, "client", refreshChatMessages);
   game.settings.register(MODULE_ID, SETTINGS.LOOK, {
     name: localize("Settings.Look.Name"),
@@ -334,6 +348,20 @@ export function registerSettings() {
 
   // The unit tests register the settings without Foundry's application classes.
   if (!globalThis.foundry?.applications?.api || typeof game.settings.registerMenu !== "function") return;
+  game.settings.registerMenu(MODULE_ID, "lineParts", {
+    name: localize("LineApp.MenuName"),
+    label: localize("LineApp.Open"),
+    hint: localize("LineApp.MenuHint"),
+    icon: "fa-solid fa-sliders",
+    type: class RollBreakdownLineMenu extends foundry.applications.api.ApplicationV2 {
+      async render() {
+        const { openLineApp } = await import("./line-app.js");
+        await openLineApp();
+        return this;
+      }
+    },
+    restricted: false
+  });
   game.settings.registerMenu(MODULE_ID, "luck", {
     name: localize("Luck.Title"),
     label: localize("Luck.Open"),
@@ -443,8 +471,16 @@ export function shouldRenderForCurrentUser() {
   return getVisibilityMode() !== VISIBILITY_MODES.GM;
 }
 
+// The parts of the short line for this user: the world default, or the own choice when the user does not follow it.
+export function getLineParts() {
+  const world = parseLineParts(getRegisteredSettingValue(SETTINGS.LINE_PARTS, serializeLineParts(DEFAULT_LINE_PARTS)));
+  if (getRegisteredSettingValue(SETTINGS.LINE_FOLLOW, true) !== false) return world;
+  return parseLineParts(getRegisteredSettingValue(SETTINGS.LINE_OWN, serializeLineParts(world)), world);
+}
+
 export function getRenderOptions() {
   return {
+    lineParts: getLineParts(),
     cardDisplay: normalizeCardDisplay(getRegisteredSettingValue(SETTINGS.CARD_DISPLAY, DEFAULT_CARD_DISPLAY)),
     lineHover: getRegisteredSettingValue(SETTINGS.LINE_HOVER, true) !== false,
     showChance: getRegisteredSettingValue(SETTINGS.SHOW_CHANCE, true) !== false,

@@ -10,10 +10,13 @@ import { ChatCardRenderer } from "./chat-card-renderer.js";
 import { debugTrace, registerDebug } from "./debug.js";
 import { saveDebugFile } from "./debug-file.mjs";
 import { registerHubModule } from "./hub.mjs";
+import { registerTips } from "./tips.mjs";
 import { applyGmRollPrivacy, isOwnHiddenGmRoll, PRIVACY_KINDS } from "./gm-roll-privacy.js";
 import { RollBreakdownService } from "./roll-breakdown-service.js";
 import { BreakdownStore } from "./stored-breakdown.js";
 import {
+  getRenderOptions,
+  getLineParts,
   ensureModuleTranslationsLoaded,
   ensureSystemTranslationsLoaded,
   migrateLegacyVisibility,
@@ -56,6 +59,8 @@ const api = createApi({
   saveDebugFile: (messageId) => saveDebugFile(messageId ?? null, { moduleId: MODULE_ID }),
   // Chat cards and the dice luck window with made-up rolls, nothing saved (translators, testing; see samples.mjs)
   samples: () => sampleWindows(),
+  // The window that customizes the short line (the same one the settings and the card open)
+  openLineSettings: async () => (await import("./line-app.js")).openLineApp(),
   getBreakdown: (messageOrId) => {
     const message = typeof messageOrId === "string" ? game.messages?.get?.(messageOrId) : messageOrId;
     return service.getBreakdowns(message ?? null);
@@ -89,16 +94,36 @@ const store = new BreakdownStore({
 // Chat elements that dnd5e.renderChatMessage has already handed to the service.
 const systemHookElements = new WeakSet();
 
+// "Did you know?" tips, shown in the window My dice luck (the module has no main window). The tips about the line lead to
+// the window that customizes it.
+function lineTips() {
+  const openLine = () => void import("./line-app.js").then((module) => module.openLineApp());
+  const turningWorks = () => {
+    const options = getRenderOptions();
+    if (!["dnd5e", "pf2e", "sf2e"].includes(game.system?.id)) return false;
+    if (options.showTurning === false || options.turningMode === "off") return false;
+    return options.turningMode !== "gm" || Boolean(game.user?.isGM);
+  };
+  return [
+    { key: "lineCustomized", text: "SRB.Tips.lineCustomized", show: openLine },
+    { key: "lineChance", text: "SRB.Tips.lineChance", available: () => getRenderOptions().showChance, used: () => getLineParts().includes("chance"), show: openLine },
+    { key: "lineTurning", text: "SRB.Tips.lineTurning", available: turningWorks, used: () => getLineParts().includes("turning"), show: openLine },
+    { key: "lineHovered", text: "SRB.Tips.lineHovered", available: () => getRenderOptions().lineHover },
+    { key: "panelOpened", text: "SRB.Tips.panelOpened" }
+  ];
+}
+
 Hooks.once("init", () => {
   registerHubModule({ moduleId: MODULE_ID, tested: TESTED_VERSIONS });
   service.adapter = createAdapter();
   const module = game.modules?.get?.(MODULE_ID);
   if (module) module.api = api;
   registerSettings();
+  registerTips(MODULE_ID, lineTips());
   registerDebug(service);
   registerUsage(MODULE_ID, {
-    features: ["panelOpened", "panelSettings", "lineShown", "lineClicked", "lineHovered", "selfTestRun", "gmRollHidden", "chanceShown", "turningShown", "luckViewed"],
-    settings: [SETTINGS.CARD_DISPLAY, SETTINGS.LINE_HOVER, SETTINGS.SHOW_CHANCE, SETTINGS.TURNING_POINTS, SETTINGS.SHOW_TURNING, SETTINGS.VISIBILITY, SETTINGS.DEFAULT_EXPANDED, SETTINGS.HIDE_NPC_ROLLS, SETTINGS.GM_ROLL_PRIVACY, SETTINGS.GM_ROLL_PUBLIC, SETTINGS.GM_ROLL_PRIVATE]
+    features: ["panelOpened", "panelSettings", "lineShown", "lineClicked", "lineHovered", "selfTestRun", "gmRollHidden", "chanceShown", "turningShown", "luckViewed", "lineCustomized"],
+    settings: [SETTINGS.CARD_DISPLAY, SETTINGS.LINE_HOVER, SETTINGS.LINE_PARTS, SETTINGS.LINE_FOLLOW, SETTINGS.SHOW_CHANCE, SETTINGS.TURNING_POINTS, SETTINGS.SHOW_TURNING, SETTINGS.VISIBILITY, SETTINGS.DEFAULT_EXPANDED, SETTINGS.HIDE_NPC_ROLLS, SETTINGS.GM_ROLL_PRIVACY, SETTINGS.GM_ROLL_PUBLIC, SETTINGS.GM_ROLL_PRIVATE]
   });
   void ensureModuleTranslationsLoaded();
   void ensureSystemTranslationsLoaded();

@@ -109,7 +109,7 @@ export function normalizeBreakdown(breakdown) {
 }
 
 // Public API on game.modules.get("sephrals-roll-breakdown").api
-export function createApi({ registry, onRegister, runSelfTest, saveDebugFile, getBreakdown, samples }) {
+export function createApi({ registry, onRegister, runSelfTest, saveDebugFile, getBreakdown, samples, openLineSettings }) {
   return Object.freeze({
     registerAdapter(systemId, adapter) {
       const registered = registry.register(systemId, adapter);
@@ -139,6 +139,10 @@ export function createApi({ registry, onRegister, runSelfTest, saveDebugFile, ge
     // The chat cards and the luck window filled with made-up rolls, nothing saved (see samples.mjs)
     samples() {
       return samples?.() ?? [];
+    },
+    // The window that customizes the short line
+    openLineSettings() {
+      return openLineSettings?.();
     }
   });
 }

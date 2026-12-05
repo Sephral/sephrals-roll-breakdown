@@ -106,7 +106,7 @@ test("settings load system translations, cache results, and honor render permiss
   assert.equal(settings.localizeSystemTranslation("SRB.Rule.Missing"), "SRB.Rule.Missing");
 
   settings.registerSettings();
-  assert.equal(registrations.length, 21);
+  assert.equal(registrations.length, 24);
   assert.deepEqual(registrations.find((entry) => entry.key === settings.SETTINGS.UI_LANGUAGE).data.choices, {
     default: "Follow Foundry",
     de: "Deutsch",
@@ -137,7 +137,7 @@ test("settings load system translations, cache results, and honor render permiss
   settingsValues.enabled = true;
   game.user.isGM = true;
   assert.equal(settings.shouldRenderForCurrentUser(), true);
-  assert.deepEqual(settings.getRenderOptions(), { cardDisplay: "both", lineHover: true, showChance: true, turningMode: "owners", showTurning: true, defaultExpanded: true, showUnknown: false });
+  assert.deepEqual(settings.getRenderOptions(), { lineParts: ["sources", "crit"], cardDisplay: "both", lineHover: true, showChance: true, turningMode: "owners", showTurning: true, defaultExpanded: true, showUnknown: false });
   assert.equal(settings.isDebugEnabled(), true);
 });
 
@@ -202,7 +202,7 @@ test("roll breakdown service skips hidden cases and renders supported messages",
       ["build", "ok"]
     ]);
     assert.equal(rendererCalls.length, 1);
-    assert.deepEqual(rendererCalls[0].options, { cardDisplay: "both", lineHover: true, showChance: true, turningMode: "owners", showTurning: true, defaultExpanded: false, showUnknown: true });
+    assert.deepEqual(rendererCalls[0].options, { lineParts: ["sources", "crit"], cardDisplay: "both", lineHover: true, showChance: true, turningMode: "owners", showTurning: true, defaultExpanded: false, showUnknown: true });
     assert.equal(consoleCalls.length, 6);
   } finally {
     console.debug = originalDebug;
@@ -271,7 +271,7 @@ test("settings tolerate translation fetch failures and service handles array roo
   await service.enhanceChatMessage({ id: "no-root" }, { not: "an element" });
 
   settingsValues.showUnknown = true;
-  assert.deepEqual(settings.getRenderOptions(), { cardDisplay: "both", lineHover: true, showChance: true, turningMode: "owners", showTurning: true, defaultExpanded: true, showUnknown: true });
+  assert.deepEqual(settings.getRenderOptions(), { lineParts: ["sources", "crit"], cardDisplay: "both", lineHover: true, showChance: true, turningMode: "owners", showTurning: true, defaultExpanded: true, showUnknown: true });
 });
 
 test("settings language overrides load module translations and rerender chat on change", async () => {
@@ -352,4 +352,22 @@ test("settings language overrides load module translations and rerender chat on 
   await settings.ensureModuleTranslationsLoaded("fr");
   game.i18n.localize = (key) => (key === "SRB.Chat.Toggle" ? "Détail" : key);
   assert.equal(settings.localize("Chat.Toggle"), "Détail");
+});
+test("the parts of the short line follow the world default or the own choice", async () => {
+  resetGlobals();
+  const { game, settingsValues } = createGameStub();
+  globalThis.game = game;
+  settingsValues.lineParts = "outcome,chance,sources";
+  settingsValues.lineFollow = true;
+  settingsValues.lineOwn = "total";
+  const settings = await importFresh("scripts/settings.js");
+  settings.registerSettings();
+  assert.deepEqual(settings.getLineParts(), ["outcome", "chance", "sources"]);
+  settingsValues.lineFollow = false;
+  assert.deepEqual(settings.getLineParts(), ["total"]);
+  settingsValues.lineOwn = "";
+  assert.deepEqual(settings.getLineParts(), []);
+  // a stored value that means nothing falls back to the world choice
+  settingsValues.lineOwn = "nonsense";
+  assert.deepEqual(settings.getLineParts(), ["outcome", "chance", "sources"]);
 });

@@ -106,6 +106,8 @@ test("heroic inspiration and luck on a miss, only for the GM and the owner", () 
   assert.deepEqual(owner.lines, ["2 more would have hit", "Still possible: Heroic Inspiration, Lucky"]);
   const other = dnd5e({ total: 14, natural: 9, roller, viewer: { isGM: false, ownsRoller: false } });
   assert.deepEqual(other.lines, ["2 more would have hit"]);
+  const grouped = dnd5e({ total: 14, natural: 9, roller, viewer: { isGM: true }, words: { ...WORDS, reroll: "reroll ({list})" } });
+  assert.deepEqual(grouped.lines, ["2 more would have hit", "Still possible: reroll (Heroic Inspiration, Lucky)"]);
 });
 
 test("a clear miss offers no reroll", () => {

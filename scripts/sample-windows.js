@@ -7,51 +7,12 @@ import { buildLuckHtml } from "./luck-app.js";
 import { sampleCards, sampleLuckRows } from "./sample-data.js";
 import { compactBreakdown, rollSignature, STORE_KEY, STORE_VERSION } from "./stored-breakdown.js";
 import { openSampleHtml, sampleCast, sampleText } from "./samples.mjs";
+import { tipListHtml } from "./tips.mjs";
+import { customizerElement, fitPreview, readModel } from "./line-app.js";
+import { sampleWords } from "./sample-words.js";
 
 /** The flag that marks a message as a sample: the card renders like a real one but counts nothing. */
 export const SAMPLE_FLAG = "sample";
-
-function ability(key, fallback) {
-  const text = game.i18n?.localize?.(`DND5E.Ability${key}`);
-  return text && text !== `DND5E.Ability${key}` ? text : fallback;
-}
-
-function systemWord(key, fallback) {
-  const text = game.i18n?.localize?.(key);
-  return text && text !== key ? text : fallback;
-}
-
-// The labels of the sources in the language of Foundry (the dnd5e words where the system has them).
-function sampleWords() {
-  const dex = ability("Dex", "Dexterity");
-  const skill = systemWord("DND5E.SkillPrc", "Perception");
-  return {
-    strength: ability("Str", "Strength"),
-    dexterity: dex,
-    wisdom: ability("Wis", "Wisdom"),
-    intelligence: ability("Int", "Intelligence"),
-    proficiency: systemWord("DND5E.Proficiency", "Proficiency Bonus"),
-    expertise: localize("Sample.Expertise"),
-    cover: localize("Sample.Cover"),
-    coverDetail: localize("Sample.CoverDetail"),
-    weapon: sampleText("longsword"),
-    weaponBonus: `${sampleText("longsword")} +1`,
-    bow: sampleText("shortbow"),
-    bless: localize("Sample.Bless"),
-    help: localize("Sample.Help"),
-    fireBrand: localize("Sample.FireBrand"),
-    poisoned: systemWord("EFFECT.StatusPoisoned", "Poisoned"),
-    darkness: localize("Sample.Darkness"),
-    critNote: localize("Sample.CritNote"),
-    critRange: localize("Sample.CritRange", { range: "19–20" }),
-    critRangeHint: localize("Sample.CritRangeHint"),
-    attackRoll: localize("Sample.AttackRoll"),
-    damageRoll: localize("Sample.DamageRoll"),
-    saveRoll: localize("Sample.SaveRoll", { ability: dex }),
-    checkRoll: localize("Sample.CheckRoll", { skill }),
-    proficiencyDetail: localize("Sample.ProficiencyDetail")
-  };
-}
 
 const CARD_ID_PREFIX = "srbSample";
 
@@ -168,6 +129,40 @@ export function sampleWindows() {
       })
     });
   };
+  // The window that customizes the short line, with a fixed choice (a click on it does nothing)
+  const lineLabel = localize("Sample.LineApp");
+  entries.push({
+    id: "line-app",
+    label: lineLabel,
+    group: localize("Sample.LineGroup"),
+    open: () => openSampleHtml({
+      moduleId: MODULE_ID,
+      id: "line-app",
+      title: localize("LineApp.Title"),
+      width: 520,
+      classes: ["srb-line-window"],
+      body: () => {
+        const element = customizerElement(readModel({ sample: {
+          isGM: true,
+          scope: "table",
+          follow: true,
+          world: ["outcome", "margin", "chance", "sources", "crit", "turning"],
+          own: [],
+          options: { cardDisplay: "both", showChance: true, showTurning: true, turningMode: "owners", showUnknown: true, defaultExpanded: false, isGM: true }
+        } }));
+        // The preview is measured once it is in the window
+        setTimeout(() => fitPreview(element), 0);
+        return element;
+      }
+    })
+  });
+  // Every tip of the module as a list
+  entries.push({
+    id: "tips",
+    label: localize("Sample.Tips"),
+    group: localize("Sample.LineGroup"),
+    open: () => openSampleHtml({ moduleId: MODULE_ID, id: "tips", title: localize("Sample.Tips"), body: () => tipListHtml(MODULE_ID) })
+  });
   luck("luck-above", "Sample.LuckAbove", "above", false);
   luck("luck-below", "Sample.LuckBelow", "below", false);
   luck("luck-even", "Sample.LuckEven", "even", false);

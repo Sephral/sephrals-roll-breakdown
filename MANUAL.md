@@ -13,13 +13,34 @@ An opened panel stays open when the chat card updates or the chat log redraws. R
 
 ## The short line
 
-Every card with a breakdown shows one line above the panel button, for example `+5 STR, +3 Prof, +1d4 Bless, advantage from Help`. It lists the modifiers with a value and a source, every die after the main die (such as a Bless die), the sum of modifiers without a source as `other`, and the reason for advantage or disadvantage when the roll names one. Filler words such as `modifier` and `attack bonus` are cut and long names end with an ellipsis. After five parts the line says how many more there are.
+Every card with a breakdown shows one line above the panel button, for example `+5 STR, +3 Prof, +1d4 Bless, advantage from Help` (by default, see [Choosing the parts](#choosing-the-parts) for what else it can show). It lists the modifiers with a value and a source, every die after the main die (such as a Bless die), the sum of modifiers without a source as `other`, and the reason for advantage or disadvantage when the roll names one. Filler words such as `modifier` and `attack bonus` are cut and long names end with an ellipsis. After five sources the line ends with `…`, and so does a line that is too narrow for its parts.
 
 Some parts come from what the system knows beyond the sources and keep their place when the line is cut: `advantage` or `disadvantage` when it was chosen in the roll dialog without a named reason, `advantage and disadvantage cancel` when both apply, `crit 19–20` when the critical range of a D&D 5e d20 roll is wider than 20 (Improved Critical, item or activity thresholds, also as a pill `Critical on 19–20` in the panel), `natural 20` or `natural 1` on a Pathfinder 2e check (one degree of success better or worse), and `crit at +5` on a Crucible check of the GM with a critical threshold below the usual 6. A typed situational bonus already shows as its own part. Systems without the data add nothing.
 
 A card with several rolls, such as an attack and its damage merged by a module, shows one entry per roll, named by the roll title or `Roll 1`, `Roll 2`. A roll without anything to say adds nothing, and a card without a line shows the `Breakdown` button as before.
 
 The line is built from the same breakdown as the panel, so it follows every visibility rule: hidden NPC and GM rolls, GM only, owners only, hidden GM rolls and whispers show no line to those who must not see them. It works with every adapter (D&D 5e, Crucible, Pathfinder 2e, Savage Worlds, other systems) and with the breakdown stored on the message.
+
+### Choosing the parts
+
+The line is put together from parts, in this fixed order:
+
+| Part | Example | Shows |
+| --- | --- | --- |
+| Total and dice | `27 = 17 + 3 + 7` | the total, the dice and the bonus it is made of |
+| Result against AC or DC | `Hit vs AC 15`, `Failure vs DC 14`, `Critical success vs DC 20` | the result against a number the viewer may know |
+| Margin | `3 over`, `2 short`, `exact` | the distance to that number |
+| Chance of success | `55 % chance` or `12 % or better` | the chance line of the panel in short form |
+| Bonus in total | `Bonus +7` | the sum of the modifiers |
+| Where the bonuses come from | `+3 STR, +3 Prof, advantage from Help` | the line of earlier versions |
+| Critical hit and fumble | `crit 19–20`, `natural 20` | the critical range and natural 20 or 1 |
+| Turning point sign | a small light bulb | its tooltip carries the turning point lines |
+
+Default: *Where the bonuses come from* and *Critical hit and fumble*, which is the line of earlier versions. The GM sets the default of the table (world setting, window *Customize the short line*, scope *For the whole table*). Each user either follows it (`Same as the GM`, the default) or picks own parts (`Only for me`). The window opens from the module settings (`Short line`, button `Customize`), from the sliders button in the opened panel of every card, from the tips window *My dice luck* (`Show me` on the tip) and with `game.modules.get("sephrals-roll-breakdown").api.openLineSettings()`. Changes apply at once to every card in the chat log. A live preview shows five made-up cards (attack with advantage, critical hit, saving throw, damage, near miss with turning points) at a chosen chat width (narrow, normal, wide) in the look the user has chosen, so the effect on a narrow chat is visible before it happens. A user who ticks no part sees no line, only the `Breakdown` button.
+
+Privacy follows the rules of the rest of the module. *Result against AC or DC* and *Margin* only appear for a number the viewer may know: the armor class of a monster stays the GM's secret, a DC that the system hides stays hidden, and a roll without a known number simply has no result. *Chance of success* then shows `% or better`, exactly like the chance line. The turning point sign appears only when the panel would show turning point lines to this user (setting *Turning points* of the world, *Show turning points* of the user, and the resource hints only for the GM and the owners of the roller). A part that is switched off elsewhere (`Show the chance`, turning points) is greyed out in the window with the reason and stays out of the line. Parts a roll has nothing for (a damage roll has no AC) stay out as well.
+
+One line, always: every part is a segment with a priority. When the room is short the segments with the highest priority number drop out first, later ones before earlier ones, and a `…` marks that something is missing. The order of staying power is: result against AC or DC, critical hit and fumble and the turning point sign (priority 1), total and dice (2), margin (3), chance (4), bonus in total (5), then the sources one by one from the first (6) to the last. The sources are cut to five. On a card with several rolls the roll label stays only while one of its parts does. The full list is always in the tooltip of the line (hover off) or in the preview (hover on), and a click opens the panel.
 
 ### Preview on hover
 
@@ -80,6 +101,10 @@ Who sees what:
 * The panel itself follows `Breakdown visibility`, `Hide the breakdown of NPC and GM rolls` and `Hide GM rolls from players`: a card without a panel has no turning point.
 
 Settings: `Turning points` (world, `Off`, `GM only` or `Owners and GM`, default `Owners and GM`) and `Show turning points` (client, default on). The Roll Breakdown API is not changed by this. Systems other than D&D 5e, Pathfinder 2e and Starfinder 2e show no turning points. Starfinder 2e uses the Pathfinder 2e rules for the degree hints and the hero point line.
+
+## Tips
+
+The window `My dice luck` shows a quiet `Did you know?` line on top about a feature this browser has not used yet in this world: customizing the short line, the chance in the line, the turning point sign, the preview on hover and the click on the line. `Show me` opens the window of the line, `Next tip` moves on, `Hide this tip` drops it and `No tips` switches the client setting `Show tips` off. The state is kept in the browser only (`localStorage`), nothing is sent.
 
 ## My dice luck
 
@@ -231,6 +256,7 @@ Names of bonuses from the system or from other modules only appear when the roll
 * `Enable roll breakdowns` turns the module on or off for you.
 * `Breakdown on the card` is a client setting, so every player picks their own: `Short line and breakdown button` (default), `Short line only` (a click on the line opens the panel) or `Breakdown button only` (as in earlier versions).
 * `Preview on hover` is a client setting (default on): the full breakdown as a popover while the pointer rests on the short line or the line has keyboard focus. Off, the line shows its native tooltip again.
+* `Short line` opens the window *Customize the short line*. The parts are stored in the world setting `lineParts` (default `sources,crit`, the default of the table) and in the client settings `lineFollow` (default on: follow the table) and `lineOwn` (own choice). The settings have no entry of their own in the list.
 * `Show the chance` is a client setting (default on): the line about how likely the roll was, see [The chance of a roll](#the-chance-of-a-roll).
 * `Turning points` is a world setting: `Off`, `GM only` or `Owners and GM` (default). `Show turning points` is a client setting (default on). See [Turning points](#turning-points).
 * `My dice luck` opens the window with your natural d20 results, see [My dice luck](#my-dice-luck).
@@ -286,9 +312,9 @@ The module can take part in a small usage report shared by all of Sephral’s mo
 With the GM’s consent only the active GM’s browser counts, and it sends at most one report a day. The counts are kept in a hidden world setting, so all browsers and computers of the GM count together, and turning the statistics off deletes them. A copy of a world gets its own world ID. The question lists everything the report contains, from the Foundry version to a random world ID. For Roll Breakdown it holds:
 
 * on how many of the last 30 days the module was used
-* how often a short line is shown, a panel is opened (also by a click on the line), a preview is shown by hovering the line (once per card and session), a chance line is shown (once per card and session), a turning point is shown (once per card and session), the dice luck window is opened, the settings are opened from a panel and the self test runs
+* how often a short line is shown, a panel is opened (also by a click on the line), a preview is shown by hovering the line (once per card and session), a chance line is shown (once per card and session), a turning point is shown (once per card and session), the dice luck window is opened, the settings are opened from a panel, the short line is customized and the self test runs
 * how often the GM makes a roll that players see without formula and dice or not at all
-* the settings *Breakdown on the card*, *Preview on hover*, *Show the chance*, *Turning points*, *Show turning points*, *Breakdown visibility*, *Expanded by default*, *Hide the breakdown of NPC and GM rolls*, *Hide GM rolls from players*, *Hide formula and dice of GM rolls* and *Remove private GM rolls* (only the chosen option)
+* the settings *Breakdown on the card*, *Preview on hover*, the parts of the short line (list of the parts, and whether the user follows the table), *Show the chance*, *Turning points*, *Show turning points*, *Breakdown visibility*, *Expanded by default*, *Hide the breakdown of NPC and GM rolls*, *Hide GM rolls from players*, *Hide formula and dice of GM rolls* and *Remove private GM rolls* (only the chosen option)
 * where errors occur in the module code: file, line, error type and whether the error arose in the module itself, in Foundry, in the game system or in another module, never the error message or the name of another module
 
 No names, chat messages, notes, dice results or other content of the world are sent.
@@ -346,7 +372,7 @@ The stored copy is in `flags.sephrals-roll-breakdown.breakdown` of the chat mess
 
 ## Sample windows
 
-`game.modules.get("sephrals-roll-breakdown").api.samples()` lists chat cards with made-up rolls (attack, critical hit, damage, saving throw, skill check, a card with two rolls, an attack that just missed with turning points, a GM roll as players see it) and the `My dice luck` window with made-up numbers, for translators and testers. Every entry has `id`, `label`, `group` and `open()`. Nothing is saved, no chat message is created and no usage counter counts.
+`game.modules.get("sephrals-roll-breakdown").api.samples()` lists chat cards with made-up rolls (attack, critical hit, damage, saving throw, skill check, a card with two rolls, an attack that just missed with turning points, a GM roll as players see it) the `My dice luck` window with made-up numbers, the window *Customize the short line* and a list of every tip, for translators and testers. Every entry has `id`, `label`, `group` and `open()`. Nothing is saved, no chat message is created and no usage counter counts.
 
 ## Debug file
 

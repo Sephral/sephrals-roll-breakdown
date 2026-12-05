@@ -1,6 +1,7 @@
 import { curvePoints, EXPECTED_AVERAGE, luckStats, naturalFromRoll, normalizeLuck, recordNaturals, sessionIsCurrent } from "./luck.js";
 import { getModuleLanguage, localize, MODULE_ID, SETTINGS } from "./settings.js";
 import { countFeature } from "./usage.mjs";
+import { renderTip } from "./tips.mjs";
 
 // "My dice luck": the natural d20 results of a player against the expected 10.5. Each client keeps the numbers of its own
 // rolls in its own user flag, so nobody needs extra permissions. A player opens only the own page, the GM sees a table of
@@ -157,6 +158,12 @@ function getAppClass() {
 
     _replaceHTML(result, content) {
       content.innerHTML = result;
+    }
+
+    // A "Did you know?" tip on top (the module has no main window, this is the one every player can open from a card)
+    async _onRender(context, options) {
+      await super._onRender?.(context, options);
+      renderTip(this.element.querySelector(".window-content"), MODULE_ID, { app: this });
     }
 
     static async #onNewEvening() {

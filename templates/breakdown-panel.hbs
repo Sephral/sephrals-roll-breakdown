@@ -1,6 +1,6 @@
 <details class="srb-breakdown{{#if line}} srb-breakdown--with-line{{/if}}" data-message-id="{{messageId}}" {{#if expanded}}open{{/if}}>
   <summary class="srb-breakdown__toggle">
-    {{#if line}}<span class="srb-breakdown__line" {{#unless lineHover}} data-tooltip="{{line.full}}"{{/unless}}>{{line.text}}</span>{{/if}}
+    {{#if line}}<span class="srb-breakdown__line" {{#unless lineHover}} data-tooltip="{{line.full}}"{{/unless}}>{{{line.html}}}</span>{{/if}}
     {{#if showToggleLabel}}<span class="srb-breakdown__toggle-label">{{labels.toggle}}</span>{{/if}}
   </summary>
   <div class="srb-breakdown__panel">
@@ -179,6 +179,7 @@
       </section>
     {{/each}}
     <div class="srb-breakdown__tools">
+      <button type="button" class="srb-breakdown__lineedit" data-tooltip="{{lineEditLabel}}" aria-label="{{lineEditLabel}}"><i class="fa-solid fa-sliders" inert></i></button>
       <button type="button" class="srb-breakdown__luck" data-tooltip="{{luckLabel}}" aria-label="{{luckLabel}}"><i class="fa-solid fa-clover" inert></i></button>
       {{#if settingsLabel}}
         <button type="button" class="srb-breakdown__settings" data-tooltip="{{settingsLabel}}" aria-label="{{settingsLabel}}"><i class="fa-solid fa-gear" inert></i></button>

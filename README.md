@@ -12,7 +12,7 @@
 
 ## Highlights
 
-* **The answer at a glance:** one short line on the card names the main parts, such as "+5 STR, +3 Prof, +1d4 Bless, advantage from Help". No click needed, and resting the mouse on it shows the full breakdown with the chance of success against the target.
+* **The answer at a glance:** one short line on the card shows what matters to you, such as the result against the AC, the chance or where the bonuses come from. You pick the parts, the GM sets the default. Resting the mouse on it shows the full breakdown.
 * **Every number explained:** a click on the line opens a compact panel on the chat card shows the dice, the modifiers and every other part of the formula.
 * **Made for D&D 5e:** attacks, damage, saves, ability, skill and tool checks, concentration and death saves, each with its real sources.
 * **Why advantage?** When modules like MidiQOL record the reasons, the panel lists them, such as flanking, a prone target or long range. In D&D 5e 6 it also names the effects whose rules grant advantage or a bonus.

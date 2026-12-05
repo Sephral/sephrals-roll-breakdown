@@ -4,7 +4,7 @@
 export const CARD_DISPLAY = Object.freeze({ LINE: "line", BOTH: "both", PANEL: "panel" });
 export const DEFAULT_CARD_DISPLAY = CARD_DISPLAY.BOTH;
 
-const MAX_PARTS = 5;
+export const MAX_PARTS = 5;
 const MAX_LABEL_LENGTH = 22;
 
 export function normalizeCardDisplay(value) {
@@ -92,9 +92,9 @@ export function buildParts(breakdown, words = {}, aliases = {}) {
 }
 
 // What the adapters know beyond the sources (breakdown.lineInfo): advantage chosen without a named reason, advantage and
-// disadvantage cancelling each other, a wider critical range, a natural 20 or 1 that moves the result. Each part only
-// shows when its words exist, so a missing translation drops the part and never prints a key.
-export function buildExtraParts(breakdown, words = {}) {
+// disadvantage cancelling each other (the context), a wider critical range, a natural 20 or 1 that moves the result (the
+// crit parts). Each part only shows when its words exist, so a missing translation drops the part and never prints a key.
+export function buildContextParts(breakdown, words = {}) {
   const parts = [];
   const info = breakdown?.lineInfo && typeof breakdown.lineInfo === "object" ? breakdown.lineInfo : {};
   const context = breakdown?.advantageContext;
@@ -104,6 +104,12 @@ export function buildExtraParts(breakdown, words = {}) {
   }
   const types = new Set((Array.isArray(context?.attributions) ? context.attributions : []).map((entry) => entry?.type));
   if (context?.state === "normal" && types.has("ADV") && types.has("DIS") && words.cancelled) parts.push(words.cancelled);
+  return parts;
+}
+
+export function buildCritParts(breakdown, words = {}) {
+  const parts = [];
+  const info = breakdown?.lineInfo && typeof breakdown.lineInfo === "object" ? breakdown.lineInfo : {};
   const from = Number(info.critFrom);
   if (Number.isInteger(from) && from >= 2 && from <= 20 && words.crit) parts.push(words.crit.replace("{range}", from >= 20 ? "20" : `${from}–20`));
   const margin = Number(info.critMargin);
@@ -111,6 +117,10 @@ export function buildExtraParts(breakdown, words = {}) {
   if (info.natural === 20 && words.nat20) parts.push(words.nat20);
   else if (info.natural === 1 && words.nat1) parts.push(words.nat1);
   return parts;
+}
+
+export function buildExtraParts(breakdown, words = {}) {
+  return [...buildContextParts(breakdown, words), ...buildCritParts(breakdown, words)];
 }
 
 // The text for a whole card. Several rolls on one card get their roll label in front.
@@ -137,4 +147,4 @@ export function buildSummaryLine(breakdowns, words = {}, aliases = {}) {
   return { text: lines.join(" · "), full: fullLines.join("\n") };
 }
 
-export const __test__ = { buildParts, buildExtraParts, shortenLabel, signed, MAX_PARTS, MAX_LABEL_LENGTH };
+export const __test__ = { buildParts, buildExtraParts, buildContextParts, buildCritParts, shortenLabel, signed, MAX_PARTS, MAX_LABEL_LENGTH };

@@ -1,7 +1,10 @@
 import { normalizeBreakdown } from "./adapter-registry.js";
 import { MODULE_ID, getRenderOptions, hasOwnSettings, localize, openModuleSettings } from "./settings.js";
-import { buildSummaryLine, showsLine, showsToggleLabel } from "./summary-line.js";
+import { showsLine, showsToggleLabel } from "./summary-line.js";
 import { attachLineHover } from "./line-hover.js";
+import { availableParts, buildCardLine, DEFAULT_LINE_PARTS, lineHtml } from "./line-parts.js";
+import { observeLine } from "./line-fit.js";
+import { getChanceWords, getLineAliases, getLineWords, getTurningWords } from "./line-words.js";
 import { describeChance, findTarget, resolveChance } from "./chance-target.js";
 import { buildTurningPoints, TURNING_MODES } from "./turning-points.js";
 import { naturalFromRoll } from "./luck.js";
@@ -9,6 +12,7 @@ import { getSpeakerActor } from "./roll-actors.js";
 import { daggerheartHidesTargets } from "./daggerheart-targets.js";
 import { openLuck } from "./luck-app.js";
 import { countFeature } from "./usage.mjs";
+import { tipUsed } from "./tips.mjs";
 
 const TEMPLATE_PATH = `modules/${MODULE_ID}/templates/breakdown-panel.hbs`;
 
@@ -60,56 +64,11 @@ function getRootElement(html) {
   return null;
 }
 
-function getLineWords(labels) {
-  return {
-    advantage: localize("Line.Advantage"),
-    disadvantage: localize("Line.Disadvantage"),
-    from: localize("Line.From"),
-    other: localize("Line.Other"),
-    more: localize("Line.More"),
-    cancelled: localize("Line.Cancelled"),
-    crit: localize("Line.Crit"),
-    critMargin: localize("Line.CritMargin"),
-    nat20: localize("Line.Nat20"),
-    nat1: localize("Line.Nat1"),
-    roll: labels.rollLabel,
-    trims: localize("Line.Trims").split("|").filter(Boolean)
-  };
-}
-
-// System words that are too long for one line, by the label the adapters take from the system.
-function getLineAliases() {
-  const aliases = {};
-  const proficiency = game.i18n?.localize?.("DND5E.Proficiency");
-  const short = localize("Line.Proficiency");
-  for (const word of [proficiency, "Proficiency", "Proficiency bonus"]) {
-    if (typeof word === "string" && word && word !== "DND5E.Proficiency") aliases[word.toLowerCase()] = short;
-  }
-  return aliases;
-}
-
-function getChanceWords() {
-  return {
-    success: localize("Chance.Success"),
-    better: localize("Chance.Better"),
-    successHint: localize("Chance.SuccessHint"),
-    betterHint: localize("Chance.BetterHint"),
-    dc: localize("Chance.Dc"),
-    ac: localize("Chance.Ac"),
-    difficulty: localize("Chance.Difficulty"),
-    evasion: localize("Chance.Evasion"),
-    defense: localize("Chance.Defense"),
-    dualityHint: localize("Chance.DualityHint"),
-    percent: localize("Chance.Percent"),
-    under: localize("Chance.Under"),
-    over: localize("Chance.Over")
-  };
-}
-
 // What the current user may know: a monster's armor class is the GM's secret, a DC the system hides stays hidden.
-function getChanceEnvironment() {
+// options.assumeGM: the sample line of the customizing window works with the numbers a GM knows
+export function getChanceEnvironment(options = {}) {
   return {
-    isGM: Boolean(game.user?.isGM),
+    isGM: options.assumeGM ?? Boolean(game.user?.isGM),
     actorHasPlayerOwner: (uuid) => {
       try {
         return Boolean(globalThis.fromUuidSync?.(uuid)?.hasPlayerOwner);
@@ -122,44 +81,17 @@ function getChanceEnvironment() {
   };
 }
 
+// options.systemId: the system the roll belongs to when it is not the one of the world (the sample line of the customizing window)
 function buildChance(message, breakdown, rolls, options) {
   if (options.showChance === false) return null;
   const roll = Array.isArray(rolls) ? rolls[breakdown.rollIndex ?? 0] : null;
   if (!roll) return null;
   try {
-    return describeChance(resolveChance({ roll, message, systemId: game.system?.id, env: getChanceEnvironment() }), getChanceWords());
+    return describeChance(resolveChance({ roll, message, systemId: options.systemId ?? game.system?.id, env: getChanceEnvironment(options) }), getChanceWords());
   } catch (error) {
     console.warn(`${MODULE_ID} | The chance could not be worked out`, error);
     return null;
   }
-}
-
-function getTurningWords() {
-  const degrees = (group) => ({
-    criticalSuccess: localize(`Turning.${group}.CriticalSuccess`),
-    success: localize(`Turning.${group}.Success`),
-    failure: localize(`Turning.${group}.Failure`),
-    criticalFailure: localize(`Turning.${group}.CriticalFailure`)
-  });
-  const reaction = game.i18n?.localize?.("DND5E.Reaction");
-  return {
-    moreHit: localize("Turning.MoreHit"),
-    moreSuccess: localize("Turning.MoreSuccess"),
-    lessMiss: localize("Turning.LessMiss"),
-    lessFail: localize("Turning.LessFail"),
-    onlyCrit: localize("Turning.OnlyCrit"),
-    degreeMore: localize("Turning.DegreeMore"),
-    degreeLess: localize("Turning.DegreeLess"),
-    degreeFor: degrees("DegreeFor"),
-    degreeWas: degrees("DegreeWas"),
-    still: localize("Turning.Still"),
-    inspiration: localize("Turning.Inspiration"),
-    lucky: localize("Turning.Lucky"),
-    bardic: localize("Turning.Bardic"),
-    heroPoint: localize("Turning.HeroPoint"),
-    shield: localize("Turning.Shield"),
-    reaction: reaction && reaction !== "DND5E.Reaction" ? reaction : "Reaction"
-  };
 }
 
 // Hints about the state of a character only make sense while the roll is fresh: a card from last week does not offer a reroll.
@@ -184,16 +116,16 @@ function isOwnedByViewer(actor) {
 }
 
 // The turning points of one roll: a list of short lines for the panel, or null.
-function buildTurning(message, breakdown, rolls, options) {
+export function buildTurning(message, breakdown, rolls, options) {
   if (options.showTurning === false || options.turningMode === TURNING_MODES.OFF) return null;
   // A sample card (made-up data of a dnd5e roll) works in every world
   const sample = message?.flags?.[MODULE_ID]?.sample ? message.flags[MODULE_ID].sampleTurning ?? null : null;
-  const systemId = sample ? "dnd5e" : game.system?.id;
+  const systemId = sample ? "dnd5e" : options.systemId ?? game.system?.id;
   if (!["dnd5e", "pf2e", "sf2e"].includes(systemId)) return null;
   const roll = Array.isArray(rolls) ? rolls[breakdown.rollIndex ?? 0] : null;
   if (!roll) return null;
   try {
-    const found = findTarget({ roll, message, systemId, env: getChanceEnvironment() });
+    const found = findTarget({ roll, message, systemId, env: getChanceEnvironment(options) });
     if (!found || found.skip || !Number.isFinite(found.value)) return null;
     if (systemId === "dnd5e" && found.rollType === "death") return null;
     const attack = systemId === "dnd5e" ? found.rollType === "attack" : /attack/.test(String(found.rollType ?? ""));
@@ -220,6 +152,44 @@ function buildTurning(message, breakdown, rolls, options) {
     console.warn(`${MODULE_ID} | The turning points could not be worked out`, error);
     return null;
   }
+}
+
+// What the parts of the short line need to know about one roll. The target number only comes with what the viewer may know
+// (findTarget decides: the armor class of a monster is the GM's secret).
+export function buildRollInput(message, breakdown, rolls, options, extras = {}) {
+  const roll = Array.isArray(rolls) ? rolls[breakdown.rollIndex ?? 0] : null;
+  const systemId = options.systemId ?? game.system?.id;
+  let target = null;
+  let attack = false;
+  if (roll && (options.lineParts ?? []).some((part) => part === "outcome" || part === "margin")) {
+    try {
+      const found = findTarget({ roll, message, systemId, env: getChanceEnvironment(options) });
+      if (found && !found.skip && Number.isFinite(found.value) && !(systemId === "dnd5e" && found.rollType === "death")) {
+        target = found;
+        attack = systemId === "dnd5e" ? found.rollType === "attack" : /attack/.test(String(found.rollType ?? ""));
+      }
+    } catch (error) {
+      console.warn(`${MODULE_ID} | The target of the roll could not be found`, error);
+    }
+  }
+  const total = Number(roll?.total);
+  return {
+    breakdown,
+    system: systemId,
+    total: Number.isFinite(total) ? total : breakdown.rollTotal,
+    natural: roll ? naturalFromRoll(roll) : null,
+    target,
+    attack,
+    chance: extras.chance && Number.isFinite(extras.chance.probability) ? { kind: extras.chance.kind, probability: extras.chance.probability } : null,
+    turning: extras.turning ?? null
+  };
+}
+
+// The line of a card: segments in a span, the plain text and the full list for the tooltip. Null without anything to say.
+export function buildLineData(inputs, options) {
+  const parts = availableParts(options.lineParts ?? DEFAULT_LINE_PARTS, { ...options, isGM: Boolean(game.user?.isGM) });
+  const built = buildCardLine(inputs, parts, getLineWords(localize("Chat.RollLabel")), getLineAliases());
+  return built ? { html: lineHtml(built), text: built.text, full: built.full } : null;
 }
 
 function buildTemplateData(message, rawBreakdowns, options, expanded, rolls = null) {
@@ -253,7 +223,14 @@ function buildTemplateData(message, rawBreakdowns, options, expanded, rolls = nu
     suppressedDisadvantage: localize("Chat.SuppressedDisadvantage")
   };
 
-  const line = showsLine(options.cardDisplay) ? buildSummaryLine(breakdowns, getLineWords(labels), getLineAliases()) : null;
+  // The chance and the turning points of each roll: the panel shows them and the line may carry a part of them
+  const extras = breakdowns.map((breakdown) => ({
+    chance: buildChance(message, breakdown, rolls, options),
+    turning: buildTurning(message, breakdown, rolls, options)
+  }));
+  const line = showsLine(options.cardDisplay)
+    ? buildLineData(breakdowns.map((breakdown, index) => buildRollInput(message, breakdown, rolls, options, extras[index])), options)
+    : null;
 
   return {
     messageId: message.id,
@@ -265,6 +242,7 @@ function buildTemplateData(message, rawBreakdowns, options, expanded, rolls = nu
     labels,
     turningHint: localize("Turning.Hint"),
     settingsLabel: hasOwnSettings() ? localize("Chat.Settings") : null,
+    lineEditLabel: localize("LineApp.Title"),
     luckLabel: localize("Luck.Title"),
     breakdowns: breakdowns.map((breakdown, index) => ({
       rollLabel: breakdown.title ?? (breakdowns.length > 1 ? `${labels.rollLabel} ${index + 1}` : null),
@@ -307,8 +285,8 @@ function buildTemplateData(message, rawBreakdowns, options, expanded, rolls = nu
         : [],
       totalStaticModifierText: formatSignedNumber(breakdown.totalStaticModifier),
       rollTotalText: breakdown.rollTotal === null ? null : String(breakdown.rollTotal),
-      chance: buildChance(message, breakdown, rolls, options),
-      turning: buildTurning(message, breakdown, rolls, options)
+      chance: extras[index].chance,
+      turning: extras[index].turning
     }))
   };
 }
@@ -360,19 +338,27 @@ export class ChatCardRenderer {
       this.countedTurning.add(message.id);
       countFeature(MODULE_ID, "turningShown");
     }
+    const lineElement = panel?.querySelector?.(".srb-breakdown__line");
+    // One line: the segments with the lowest priority drop out when the room is short
+    if (lineElement) observeLine(lineElement);
+    let hover = null;
     if (templateData.lineHover && panel) {
-      attachLineHover(panel, {
+      hover = attachLineHover(panel, {
         isEnabled: () => getRenderOptions().lineHover,
         onShown: () => {
           if (isSample || this.countedHovers.has(message.id)) return;
           this.countedHovers.add(message.id);
           countFeature(MODULE_ID, "lineHovered");
+          tipUsed(MODULE_ID, "lineHovered");
         }
       });
     }
+    // The turning point sign has a tip of its own: the preview of the whole breakdown does not open over it
+    panel?.querySelector?.(".srb-seg--turning")?.addEventListener?.("pointerenter", () => hover?.dismiss());
     panel?.querySelector?.(".srb-breakdown__toggle")?.addEventListener?.("click", (event) => {
       if (panel.open || isSample) return;
       countFeature(MODULE_ID, "panelOpened");
+      tipUsed(MODULE_ID, "panelOpened");
       if (event?.target?.closest?.(".srb-breakdown__line")) countFeature(MODULE_ID, "lineClicked");
     });
     panel?.querySelector?.(".srb-breakdown__settings")?.addEventListener?.("click", (event) => {
@@ -380,6 +366,11 @@ export class ChatCardRenderer {
       if (isSample) return;
       countFeature(MODULE_ID, "panelSettings");
       void openModuleSettings();
+    });
+    panel?.querySelector?.(".srb-breakdown__lineedit")?.addEventListener?.("click", (event) => {
+      event.preventDefault();
+      if (isSample) return;
+      void import("./line-app.js").then((module) => module.openLineApp());
     });
     panel?.querySelector?.(".srb-breakdown__luck")?.addEventListener?.("click", (event) => {
       event.preventDefault();
