@@ -55,6 +55,10 @@ export function registerDebug(service) {
     applies: (message) => rollsOf(service, message).length > 0,
     message: (message) => describeMessage(service, message),
     recent: () => describeRecent(service),
-    trace: debugTrace
+    trace: debugTrace,
+    summary: () => `adapter ${service.adapter?.id ?? service.adapter?.constructor?.name ?? "none"}`,
+    // The rules of the system decide crits and bonuses, Foundry's roll mode who sees a roll
+    relatedSettings: () => ["core.rollMode", ...(game.system?.id === "dnd5e"
+      ? ["dnd5e.rulesVersion", "dnd5e.criticalDamageModifiers", "dnd5e.criticalDamageMaxDice"] : [])]
   });
 }

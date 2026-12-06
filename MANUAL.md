@@ -383,7 +383,7 @@ A debug file shows exactly what Roll Breakdown saw on a chat card. It is one fil
 
 The file holds the versions of Foundry, the system and the active modules, the settings of the modules, the raw data of the messages with their rolls and what each module recorded. For Roll Breakdown that is what the breakdown read from each card (roll type, item, activity, the actor of each roll, the bonus sources it found on that actor and every label) and its recent decisions, such as why a message got no panel. Macros call it as `game.modules.get("sephrals-roll-breakdown").api.saveDebugFile(messageId)`, without an id for the latest messages.
 
-The file contains chat text and whispers. Check it before you share it.
+It starts with a short summary and also lists where the world runs, the errors and warnings of the session from every source and the core and system settings the module depends on. The file contains chat text, whispers and error messages. Check it before you share it.
 
 ## Sephral’s Modules
 
