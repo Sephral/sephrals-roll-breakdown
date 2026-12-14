@@ -5,6 +5,8 @@
 // A bucket counts { n, sum, c20, c1 }. The session is tonight. It restarts after a gap of eight hours without a roll
 // and when the GM starts a new evening.
 
+import { readD20Roll, readSkillRoll } from "./dsa-roll-data.js";
+
 export const EXPECTED_AVERAGE = 10.5;
 export const SESSION_GAP_MS = 8 * 60 * 60 * 1000;
 export const MAX_SESSION_ROLLS = 60;
@@ -52,6 +54,19 @@ export function naturalFromRoll(roll) {
   return Number.isInteger(value) && value >= 1 && value <= 20 ? value : null;
 }
 
+// The natural d20 results a roll counts for the luck of its roller. Higher always means luckier here: in dsa-41 a low die is
+// the good one, so its dice (each die of a 3d20 check, the die of a single d20 check) count as 21 minus the result and the
+// numbers read the same way as everywhere else.
+export function naturalsOfRoll(roll, systemId = null) {
+  if (systemId === "dsa-41") {
+    const skill = readSkillRoll(roll);
+    const dice = skill ? skill.dice : (() => { const single = readD20Roll(roll); return single ? [single.die] : []; })();
+    return dice.filter((value) => Number.isInteger(value) && value >= 1 && value <= 20).map((value) => 21 - value);
+  }
+  const natural = naturalFromRoll(roll);
+  return natural === null ? [] : [natural];
+}
+
 function count(bucket, natural) {
   bucket.n += 1;
   bucket.sum += natural;
@@ -81,6 +96,21 @@ export function recordNaturals(data, naturals, { now = Date.now(), eveningStart 
   luck.session.last = now;
   if (messageId) luck.ids = [...luck.ids, messageId].slice(-MAX_IDS);
   return luck;
+}
+
+// dsa-41 stores its dice mirrored (see naturalsOfRoll), the window shows the real numbers again: the average of the dice
+// rolled, and a difference below 0 (a low average) is the lucky side. The counts keep their slots: c20 holds the rolled 1s.
+export function mirrorStats(stats) {
+  if (!stats) return stats;
+  return {
+    ...stats,
+    average: stats.average === null || stats.average === undefined ? stats.average : 21 - stats.average,
+    difference: stats.difference === null || stats.difference === undefined ? stats.difference : -stats.difference
+  };
+}
+
+export function mirrorRolls(rolls) {
+  return (Array.isArray(rolls) ? rolls : []).map((value) => 21 - Number(value));
 }
 
 // The numbers to show for a bucket.

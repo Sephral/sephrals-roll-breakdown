@@ -1,6 +1,7 @@
 import { chanceOrBetter, chanceToReach, chanceToReachDuality, distribution, dualityModelFromRoll, formatPercent, modelFromRoll, NATURAL_RULES } from "./chance.js";
 import { adversaryCriticalFrom, findDaggerheartTarget } from "./daggerheart-targets.js";
 import { findTormenta20Target, t20RollKind } from "./tormenta20-targets.js";
+import { dsaChance, findDsaTarget } from "./dsa-targets.js";
 
 // Which chance a roll gets: the chance to reach a known target number (DC of a save or check, armor class of one target)
 // or, without one or when the player may not know it, the chance of this result or better. Pure over the message data and
@@ -27,6 +28,7 @@ export function findTarget({ roll, message, systemId, env = {} }) {
     if (kind === "duality") return { ...target, needs: null, duality: true };
     return { ...target, needs: NATURAL_RULES.attack(adversaryCriticalFrom(roll), 0) };
   }
+  if (systemId === "dsa-41") return findDsaTarget({ roll, message, env });
   if (systemId === "tormenta20") {
     // Damage and healing have nothing to reach. The system names no automatic hit or miss, so the total has to reach the Defense.
     if (t20RollKind(roll, message) === "damage") return { skip: true };
@@ -88,6 +90,8 @@ function dhRollKind(roll) {
 
 // The chance line of one roll: { kind: "success" | "better", probability, target?, targetKind? } or null.
 export function resolveChance({ roll, message, systemId, env = {} }) {
+  // The checks of dsa-41 have their own rules (three attributes, points to make up for, confirmation rolls)
+  if (systemId === "dsa-41") return dsaChance({ roll, message, env });
   const duality = systemId === "daggerheart" && dhRollKind(roll) === "duality";
   const model = duality ? dualityModelFromRoll(roll) : modelFromRoll(roll);
   if (!model) return null;
@@ -122,6 +126,16 @@ export function describeChance(chance, words = {}) {
   if (!chance) return null;
   const percent = formatPercent(chance.probability, words);
   if (!percent) return null;
+  if (chance.rule?.startsWith("dsa-")) {
+    const d = chance.detail ?? {};
+    const hints = { "dsa-skill": words.dsaSkillHint, "dsa-d20": words.dsaCheckHint, "dsa-plain": words.dsaPlainHint };
+    return {
+      text: String(words.success ?? "Chance of success: {percent}").replace("{percent}", percent),
+      hint: String(hints[chance.rule] ?? "").replace("{target}", chance.target ?? "").replace("{effective}", d.effective ?? "").replace("{short}", words.dsaShort?.(d.skillType) ?? ""),
+      probability: chance.probability,
+      kind: "success"
+    };
+  }
   if (chance.kind === "success") {
     const kinds = { ac: words.ac ?? "AC", difficulty: words.difficulty ?? "Difficulty", evasion: words.evasion ?? "Evasion", defense: words.defense ?? "Defense" };
     const kind = kinds[chance.targetKind] ?? words.dc ?? "DC";

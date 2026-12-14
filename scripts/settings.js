@@ -2,7 +2,7 @@ import { registerDebugMenu } from "./debug-file.mjs";
 import { refreshLuckWindow } from "./luck-app.js";
 import { DEFAULT_TURNING_MODE, TURNING_MODES, normalizeTurningMode } from "./turning-points.js";
 import { CARD_DISPLAY, DEFAULT_CARD_DISPLAY, normalizeCardDisplay } from "./summary-line.js";
-import { DEFAULT_LINE_PARTS, parseLineParts, serializeLineParts } from "./line-parts.js";
+import { defaultLineParts, parseLineParts, serializeLineParts } from "./line-parts.js";
 
 export const MODULE_ID = "sephrals-roll-breakdown";
 
@@ -268,7 +268,7 @@ export function registerSettings() {
     },
     onChange: refreshChatMessages
   });
-  const defaultParts = serializeLineParts(DEFAULT_LINE_PARTS);
+  const defaultParts = serializeLineParts(defaultLineParts());
   // The cards show the new line and an open window of the line shows the new state (it is loaded only once somebody opens it)
   const lineChanged = () => {
     refreshChatMessages();
@@ -473,7 +473,7 @@ export function shouldRenderForCurrentUser() {
 
 // The parts of the short line for this user: the world default, or the own choice when the user does not follow it.
 export function getLineParts() {
-  const world = parseLineParts(getRegisteredSettingValue(SETTINGS.LINE_PARTS, serializeLineParts(DEFAULT_LINE_PARTS)));
+  const world = parseLineParts(getRegisteredSettingValue(SETTINGS.LINE_PARTS, serializeLineParts(defaultLineParts())));
   if (getRegisteredSettingValue(SETTINGS.LINE_FOLLOW, true) !== false) return world;
   return parseLineParts(getRegisteredSettingValue(SETTINGS.LINE_OWN, serializeLineParts(world)), world);
 }

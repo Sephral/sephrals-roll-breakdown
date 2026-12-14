@@ -2,6 +2,12 @@
 // customizes the line (line-app.js).
 import { localize } from "./settings.js";
 
+// A word of the game system dsa-41 (its own translation), otherwise the module's own word
+function systemWord(systemKey, ownKey) {
+  const text = game.system?.id === "dsa-41" ? game.i18n?.localize?.(systemKey) : null;
+  return text && text !== systemKey ? text : localize(ownKey);
+}
+
 export function getLineWords(rollLabel = "Roll") {
   return {
     advantage: localize("Line.Advantage"),
@@ -26,6 +32,8 @@ export function getLineWords(rollLabel = "Roll") {
     outcomeSuccess: localize("Line.OutcomeSuccess"),
     outcomeFailure: localize("Line.OutcomeFailure"),
     outcomeCritFailure: localize("Line.OutcomeCritFailure"),
+    outcomeDsaSuccess: systemWord("DSA.success", "Line.OutcomeSuccess"),
+    outcomeDsaFailure: systemWord("DSA.failed", "Line.OutcomeFailure"),
     marginOver: localize("Line.MarginOver"),
     marginUnder: localize("Line.MarginUnder"),
     marginExact: localize("Line.MarginExact"),
@@ -35,6 +43,7 @@ export function getLineWords(rollLabel = "Roll") {
     turningLabel: localize("Line.TurningLabel"),
     kinds: {
       dc: localize("Chance.Dc"),
+      value: localize("Chance.Value"),
       ac: localize("Chance.Ac"),
       difficulty: localize("Chance.Difficulty"),
       evasion: localize("Chance.Evasion"),
@@ -58,6 +67,13 @@ export function getLineAliases() {
   return aliases;
 }
 
+// talent, spell or karma value, by the skill type of the roll
+function dsaValueKind(skillType) {
+  if (["spell", "formula", "source", "ritual"].includes(skillType)) return "spell";
+  if (["liturgy", "karma"].includes(skillType)) return "karma";
+  return "talent";
+}
+
 export function getChanceWords() {
   return {
     success: localize("Chance.Success"),
@@ -70,6 +86,10 @@ export function getChanceWords() {
     evasion: localize("Chance.Evasion"),
     defense: localize("Chance.Defense"),
     dualityHint: localize("Chance.DualityHint"),
+    dsaSkillHint: localize("Chance.DsaSkillHint"),
+    dsaCheckHint: localize("Chance.DsaCheckHint"),
+    dsaPlainHint: localize("Chance.DsaPlainHint"),
+    dsaShort: (skillType) => localize(`Chance.DsaShort.${dsaValueKind(skillType)}`),
     percent: localize("Chance.Percent"),
     under: localize("Chance.Under"),
     over: localize("Chance.Over")

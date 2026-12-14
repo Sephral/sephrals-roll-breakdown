@@ -1,5 +1,6 @@
 import { AdapterRegistry, createApi } from "./adapter-registry.js";
 import { CrucibleRollAdapter } from "./adapters/crucible-adapter.js";
+import { Dsa41RollAdapter } from "./adapters/dsa41-adapter.js";
 import { DaggerheartRollAdapter } from "./adapters/daggerheart-adapter.js";
 import { GenericRollAdapter } from "./adapters/generic-adapter.js";
 import { Pf2eRollAdapter } from "./adapters/pf2e-adapter.js";
@@ -44,6 +45,7 @@ registry.register("sf2e", new Pf2eRollAdapter("sf2e"));
 registry.register("swade", new SwadeRollAdapter());
 registry.register("daggerheart", new DaggerheartRollAdapter());
 registry.register("tormenta20", new Tormenta20RollAdapter());
+registry.register("dsa-41", new Dsa41RollAdapter());
 
 function createAdapter() {
   return registry.resolve(game.system?.id, new GenericRollAdapter());

@@ -74,7 +74,7 @@ function luckBody(profile, { isGM = false } = {}) {
   const own = sampleCast().find((member) => member.id === "ari");
   const rows = sampleLuckRows(profile, own?.player ?? "Lena");
   const wrapper = document.createElement("div");
-  wrapper.innerHTML = buildLuckHtml(rows, { isGM });
+  wrapper.innerHTML = buildLuckHtml(rows, { isGM, mirror: false });
   return wrapper;
 }
 

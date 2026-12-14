@@ -20,6 +20,10 @@ import { pf2eDegree } from "./turning-points.js";
 
 export const LINE_PARTS = Object.freeze(["total", "outcome", "margin", "chance", "modifiers", "sources", "crit", "turning"]);
 export const DEFAULT_LINE_PARTS = Object.freeze(["sources", "crit"]);
+// A game system may read better with other parts: the checks of dsa-41 have no bonus to name, so the result and the chance lead.
+export function defaultLineParts(systemId = globalThis.game?.system?.id) {
+  return systemId === "dsa-41" ? ["total", "outcome", "chance", "sources", "crit"] : [...DEFAULT_LINE_PARTS];
+}
 
 // Lower stays longer. Sources count up from 6, so the later a source, the earlier it goes.
 export const PRIORITY = Object.freeze({ outcome: 1, crit: 1, turning: 1, total: 2, margin: 3, chance: 4, modifiers: 5, sources: 6 });
@@ -102,6 +106,7 @@ export function describeOutcome({ system = null, attack = false, total, natural 
     if (attack) return { kind: ["fumble", "miss", "hit", "crit"][degree], delta };
     return { kind: ["criticalFailure", "failure", "success", "criticalSuccess"][degree], delta };
   }
+  if (system === "dsa-41") return typeof target.success === "boolean" ? { kind: target.success ? "dsaSuccess" : "dsaFailure", delta: null } : null;
   // Other systems: the total reaches the number or not. Against an armor class or a defense it reads as a hit.
   const hitsKind = target.kind === "ac" || target.kind === "defense" || target.kind === "evasion";
   const reached = sum >= value;
@@ -116,7 +121,10 @@ const OUTCOME_WORD = Object.freeze({
   criticalSuccess: "outcomeCritSuccess",
   success: "outcomeSuccess",
   failure: "outcomeFailure",
-  criticalFailure: "outcomeCritFailure"
+  criticalFailure: "outcomeCritFailure",
+  // dsa-41 says success and failure with the words of the system
+  dsaSuccess: "outcomeDsaSuccess",
+  dsaFailure: "outcomeDsaFailure"
 });
 
 function targetKindWord(kind, words) {
@@ -132,7 +140,7 @@ export function outcomeText(outcome, target, words = {}) {
 }
 
 export function marginText(outcome, words = {}) {
-  if (!outcome) return "";
+  if (!outcome || !Number.isFinite(outcome.delta)) return "";
   const { delta } = outcome;
   if (delta === 0) return words.marginExact ?? "";
   const template = delta > 0 ? words.marginOver : words.marginUnder;
@@ -188,7 +196,7 @@ export function buildRollSegments(input = {}, parts = DEFAULT_LINE_PARTS, words 
     full.push(text);
   };
   const outcome = describeOutcome({ system: input.system, attack: Boolean(input.attack), total: input.total ?? breakdown?.rollTotal, natural: input.natural ?? null, target: input.target });
-  if (wanted.has("total")) push("total", totalText(breakdown, input.total));
+  if (wanted.has("total")) push("total", breakdown?.lineInfo?.totalText || totalText(breakdown, input.total));
   if (wanted.has("outcome")) push("outcome", outcomeText(outcome, input.target, words));
   if (wanted.has("margin")) push("margin", marginText(outcome, words));
   if (wanted.has("chance")) push("chance", chanceText(input.chance, words));

@@ -263,5 +263,12 @@
   "SRB.Sample.Intelligence": "Intelligence",
   "SRB.Sample.Perception": "Perception",
   "SRB.Sample.Poisoned": "Poisoned",
-  "SRB.Sample.Proficiency": "Proficiency Bonus"
+  "SRB.Sample.Proficiency": "Proficiency Bonus",
+  "SRB.Chance.Value": "Value",
+  "SRB.Chance.DsaShort.talent": "TV",
+  "SRB.Chance.DsaShort.spell": "SV",
+  "SRB.Chance.DsaShort.karma": "KV",
+  "SRB.Chance.DsaSkillHint": "Worked out before the roll from the three attributes and the effective {short} {effective}, every one of the 8000 dice results counted. Two or more 1s always succeed, two or more 20s always fail.",
+  "SRB.Chance.DsaCheckHint": "Against the target value {target}, worked out before the roll. A 1 always succeeds, a 20 always fails, otherwise the roll plus modifier must not be higher than the target value.",
+  "SRB.Chance.DsaPlainHint": "Against the target value {target}, worked out before the roll. The roll plus modifier must not be higher than the target value."
 }

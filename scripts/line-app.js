@@ -3,7 +3,7 @@
 import { getRenderOptions, localize, MODULE_ID, SETTINGS } from "./settings.js";
 import {
   availableParts,
-  DEFAULT_LINE_PARTS,
+  defaultLineParts,
   LINE_PARTS,
   parseLineParts,
   serializeLineParts,
@@ -45,7 +45,7 @@ function read(key, fallback) {
 export function readModel({ scope = null, width = "normal", sample = null } = {}) {
   if (sample) return { ...sample, width, sample: true };
   const isGM = Boolean(game.user?.isGM);
-  const defaults = serializeLineParts(DEFAULT_LINE_PARTS);
+  const defaults = serializeLineParts(defaultLineParts());
   const world = parseLineParts(read(SETTINGS.LINE_PARTS, defaults));
   const follow = read(SETTINGS.LINE_FOLLOW, true) !== false;
   const own = parseLineParts(read(SETTINGS.LINE_OWN, serializeLineParts(world)), world);
@@ -217,7 +217,7 @@ function getAppClass() {
         this.focusKey = `[data-width="${this.width}"]`;
       } else if (button.dataset.action === "reset") {
         this.focusKey = "[data-action=\"reset\"]";
-        if (model.scope === "table") await save(SETTINGS.LINE_PARTS, serializeLineParts(DEFAULT_LINE_PARTS));
+        if (model.scope === "table") await save(SETTINGS.LINE_PARTS, serializeLineParts(defaultLineParts()));
         else await save(SETTINGS.LINE_FOLLOW, true);
       } else {
         return;

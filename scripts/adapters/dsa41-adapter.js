@@ -1,0 +1,269 @@
+import { GenericRollAdapter } from "./generic-adapter.js";
+import { parseRoll, summarizeBreakdown } from "../formula-parser.js";
+import { ensureSystemTranslationsLoaded } from "../settings.js";
+import { evaluateSkillCheck } from "../dsa-rules.js";
+import { evaluateD20Model } from "../dsa-targets.js";
+import { readD20Roll, readSkillRoll } from "../dsa-roll-data.js";
+import { createDataModifier, createItem, createPill, createSection, finalizeBreakdown, systemText } from "./system-adapter-utils.js";
+
+// The checks of the game system dsa-41: a 3d20 check explains each die against its attribute, the points that make up for it
+// and what is left; a single d20 check (attack, parry, attribute) shows the target, the confirmation and the natural 1 and 20.
+// The numbers come from the roll itself (formula, dice, roll data), see dsa-roll-data.js. Other rolls fall back to the generic parse.
+
+const ID = "dsa-41";
+
+function localize(key) {
+  const text = globalThis.game?.i18n?.localize?.(key);
+  return typeof text === "string" && text !== key ? text : null;
+}
+
+function plain(value) {
+  return value < 0 ? `−${Math.abs(value)}` : String(value);
+}
+
+function signed(value) {
+  return value >= 0 ? `+${value}` : `−${Math.abs(value)}`;
+}
+
+// talent, spell or karma value
+function valueKind(skillType) {
+  if (["spell", "formula", "source", "ritual"].includes(skillType)) return "Spell";
+  if (["liturgy", "karma"].includes(skillType)) return "Karma";
+  return "Talent";
+}
+
+function attributeLabel(entry) {
+  return localize(`DSA.${entry.name}_abbr`) ?? entry.name ?? "?";
+}
+
+function attributeName(entry) {
+  return localize(`DSA.${entry.name}`) ?? entry.name ?? "?";
+}
+
+function modifierLabel(modifier) {
+  let label = modifier.nameIsLocalized ? modifier.name : (localize(modifier.name) ?? modifier.name);
+  if (modifier.className && modifier.name !== modifier.className) label = `${localize(modifier.className) ?? modifier.className} (${label})`;
+  if (modifier.source) label += ` [${localize(modifier.source) ?? modifier.source}]`;
+  if (modifier.multiplier > 1) label = `${modifier.multiplier} x ${label}`;
+  return label || systemText("Dsa41.Modifier");
+}
+
+function baseBreakdown(roll, rollIndex) {
+  return {
+    adapterId: ID,
+    rollIndex,
+    formula: String(roll?.formula ?? "").trim(),
+    rollTotal: null,
+    diceTerms: [],
+    modifiers: [],
+    computedTerms: [],
+    unresolvedTerms: [],
+    totalStaticModifier: 0,
+    sourceConfidence: "resolved",
+    sourceSummary: null,
+    hasVisibleContent: false
+  };
+}
+
+// The modifiers as the effect they have on the check: a positive modifier of the system makes it harder, so it shows as a minus.
+function addModifiers(breakdown, model) {
+  for (const modifier of model.modifiers) {
+    if (!modifier.value) continue;
+    breakdown.modifiers.push(createDataModifier({
+      label: modifierLabel(modifier),
+      value: -modifier.value,
+      detail: modifier.modifierType ? systemText(`Dsa41.ModifierType.${modifier.modifierType}`) : null
+    }));
+  }
+  if (model.unlisted) {
+    breakdown.modifiers.push(createDataModifier({ label: systemText("Dsa41.Modifier"), value: -model.unlisted, confidence: "derived" }));
+  }
+  breakdown.totalStaticModifier = breakdown.modifiers.reduce((sum, entry) => sum + entry.value, 0);
+}
+
+export function buildSkillBreakdown(model, roll, { rollIndex = 0 } = {}) {
+  const kind = valueKind(model.skillType);
+  const short = systemText(`Dsa41.Short.${kind}`);
+  const points = systemText(`Dsa41.Points.${kind}`);
+  const result = evaluateSkillCheck({
+    attributes: model.attributes.map((entry) => entry.value),
+    dice: model.dice,
+    skillValue: model.skillValue,
+    modifier: model.modifier,
+    cap: model.cap
+  });
+  const breakdown = baseBreakdown(roll, rollIndex);
+  breakdown.diceTerms = result.perDie.map((entry, index) => {
+    const attribute = model.attributes[index];
+    const label = result.deficit < 0 ? `${attributeLabel(attribute)} ${entry.usable}` : `${attributeLabel(attribute)} ${entry.attribute}`;
+    return {
+      expression: systemText("Dsa41.Die"),
+      total: entry.die,
+      totalText: String(entry.die),
+      faces: 20,
+      number: 1,
+      sourceLabel: label,
+      sourceDetail: result.deficit < 0
+        ? systemText("Dsa41.AttributeLowered", { name: attributeName(attribute), value: entry.attribute, deficit: Math.abs(result.deficit) })
+        : attributeName(attribute),
+      notes: [entry.ok ? systemText("Dsa41.DieOk") : systemText(result.spent <= result.pool ? "Dsa41.DieOver" : "Dsa41.DieOverOnly", { over: entry.over, short })],
+      muted: false,
+      lineSkip: true,
+      confidence: "exact"
+    };
+  });
+  addModifiers(breakdown, model);
+  summarizeBreakdown(breakdown);
+  breakdown.totalStaticModifier = breakdown.modifiers.reduce((sum, entry) => sum + entry.value, 0);
+
+  // Where the skill value comes from, when the roll names bonuses
+  const valueItems = [];
+  if (model.baseValue !== null && model.bonuses.length && model.baseValue !== model.skillValue) {
+    valueItems.push(createItem({ text: systemText("Dsa41.BaseValue"), value: String(model.baseValue) }));
+    for (const bonus of model.bonuses) {
+      const name = bonus.kind ? systemText(`Dsa41.Bonus.${bonus.kind}`) : (localize(bonus.name) ?? bonus.name);
+      valueItems.push(createItem({ text: name, value: signed(bonus.value) }));
+    }
+  }
+  valueItems.push(createItem({ text: `${systemText(`Dsa41.Value.${kind}`)} (${short})`, value: String(model.skillValue) }));
+  if (model.modifier !== 0) {
+    valueItems.push(createItem({
+      text: systemText(model.modifier > 0 ? "Dsa41.EffectiveHarder" : "Dsa41.EffectiveEasier", { short }),
+      tag: result.deficit < 0 ? systemText("Dsa41.BelowZero") : null,
+      tooltip: result.deficit < 0 ? systemText("Dsa41.BelowZeroHint", { deficit: Math.abs(result.deficit) }) : null,
+      value: `${model.skillValue} ${model.modifier > 0 ? "−" : "+"} ${Math.abs(model.modifier)} = ${result.effective}`
+    }));
+  }
+  // The points of the effective value make up for dice above their attribute. What they cannot cover is missing.
+  const madeUp = Math.min(result.spent, result.pool);
+  const missing = Math.max(result.spent - result.pool, 0);
+  if (madeUp > 0 || missing === 0) {
+    valueItems.push(createItem({ text: systemText("Dsa41.Spent"), tooltip: systemText("Dsa41.SpentHint", { short }), value: String(madeUp) }));
+  }
+  if (missing > 0) {
+    valueItems.push(createItem({ text: systemText("Dsa41.Missing"), tooltip: systemText("Dsa41.MissingHint", { short }), value: String(missing) }));
+  }
+  if (result.raw >= 0 || result.success) {
+    const tags = [];
+    if (result.capped) tags.push(systemText("Dsa41.Capped", { short }));
+    else if (result.success && result.raw < 1) tags.push(systemText("Dsa41.AtLeastOne"));
+    valueItems.push(createItem({
+      text: systemText("Dsa41.Left", { points }),
+      tag: tags[0] ?? null,
+      tooltip: result.capped ? systemText("Dsa41.CappedHint", { short, cap: result.cap }) : null,
+      value: String(result.points)
+    }));
+  }
+
+  const pills = [
+    createPill(`${short} ${model.skillValue}`, { tooltip: `${systemText(`Dsa41.Value.${kind}`)} ${model.skillValue}` }),
+    createPill(systemText(result.success ? "Dsa41.Success" : "Dsa41.Failure"), { emphasis: true }),
+    // A failure by two 20s has no points worth naming
+    result.critical === "doubleTwenty" ? null : createPill(`${plain(result.points)} ${points}`, { emphasis: true })
+  ];
+  if (result.critical) {
+    pills.push(createPill(systemText(`Dsa41.${result.critical}`), { emphasis: true, tooltip: systemText(`Dsa41.${result.critical}Hint`) }));
+  }
+  const stored = Number.isFinite(model.storedTotal) ? model.storedTotal : null;
+  const sections = [createSection(systemText("Dsa41.Check"), valueItems)];
+  if (stored !== null && stored !== result.points) {
+    sections.push(createSection(null, [createItem({ text: systemText("Dsa41.Differs", { stored, points: result.points }), muted: true })]));
+  }
+  finalizeBreakdown(breakdown, { sections, pills, forceVisible: true });
+  const pointText = `${plain(result.points)} ${points}`;
+  breakdown.lineInfo = {
+    totalText: result.success ? pointText : result.critical === "doubleTwenty" ? systemText("Dsa41.Failure") : systemText("Dsa41.LineFailure", { points: pointText }),
+    ...(result.critical ? { extra: [systemText(`Dsa41.${result.critical}`)] } : {})
+  };
+  return breakdown;
+}
+
+export function buildD20Breakdown(model, roll, { rollIndex = 0 } = {}) {
+  const breakdown = baseBreakdown(roll, rollIndex);
+  const hasTarget = Number.isFinite(model.target);
+  const result = hasTarget
+    ? evaluateD20Model(model)
+    : null;
+  const die = (value, label, muted = false) => ({
+    expression: systemText("Dsa41.Die"),
+    total: value,
+    totalText: String(value),
+    faces: 20,
+    number: 1,
+    sourceLabel: label,
+    notes: [],
+    muted,
+    lineSkip: true,
+    confidence: "exact"
+  });
+  breakdown.diceTerms.push(die(model.die, null));
+  if (model.confirm !== null) breakdown.diceTerms.push(die(model.confirm, systemText("Dsa41.Confirmation")));
+  addModifiers(breakdown, model);
+  summarizeBreakdown(breakdown);
+  breakdown.totalStaticModifier = breakdown.modifiers.reduce((sum, entry) => sum + entry.value, 0);
+
+  const withMod = (value) => (model.modifier === 0 ? String(value) : `${value} ${model.modifier > 0 ? "+" : "−"} ${Math.abs(model.modifier)} = ${value + model.modifier}`);
+  const items = [];
+  if (hasTarget) items.push(createItem({ text: systemText("Dsa41.TargetValue"), tooltip: systemText("Dsa41.TargetHint"), value: String(model.target) }));
+  // Without a target and a modifier the die says it all
+  if (hasTarget || model.modifier !== 0) items.push(createItem({ text: systemText("Dsa41.RollWithModifier"), value: withMod(model.die) }));
+  const pills = [];
+  if (hasTarget) pills.push(createPill(systemText("Dsa41.TargetPill", { target: model.target })));
+  const extra = [];
+  if (result) {
+    pills.push(createPill(systemText(result.success ? "Dsa41.Success" : "Dsa41.Failure"), { emphasis: true }));
+    if (result.special) {
+      const word = result.special === "lucky" ? "Lucky" : "Botch";
+      if (model.confirm !== null) {
+        const state = result.confirmed ? "Confirmed" : "Unconfirmed";
+        const text = systemText(`Dsa41.${word}${state}`);
+        items.push(createItem({
+          text: systemText("Dsa41.ConfirmationRoll"),
+          tag: systemText(result.confirmed ? "Dsa41.TagConfirmed" : "Dsa41.TagUnconfirmed"),
+          tooltip: systemText(`Dsa41.${word}ConfirmHint`, { target: model.target }),
+          value: withMod(model.confirm)
+        }));
+        pills.push(createPill(text, { emphasis: true, tooltip: systemText(`Dsa41.${word}ConfirmHint`, { target: model.target }) }));
+        extra.push(text);
+      } else {
+        const text = systemText(`Dsa41.Natural${word}`);
+        pills.push(createPill(text, { emphasis: true, tooltip: systemText(`Dsa41.Natural${word}Hint`) }));
+        extra.push(text);
+      }
+    }
+  }
+  const sections = [createSection(systemText("Dsa41.Check"), items)];
+  finalizeBreakdown(breakdown, { sections, pills, forceVisible: true });
+  const total = model.die + model.modifier;
+  breakdown.lineInfo = {
+    totalText: model.modifier === 0 ? String(total) : `${total} = ${model.die} ${model.modifier > 0 ? "+" : "−"} ${Math.abs(model.modifier)}`,
+    ...(extra.length ? { extra } : {})
+  };
+  return breakdown;
+}
+
+export class Dsa41RollAdapter extends GenericRollAdapter {
+  constructor() {
+    super();
+    this.id = ID;
+  }
+
+  supportsMessage(message) {
+    return globalThis.game?.system?.id === ID && super.supportsMessage(message);
+  }
+
+  async buildBreakdowns(message) {
+    await ensureSystemTranslationsLoaded();
+    const skipPrefixes = ["DSA.attackTarget", "DSA.zone"].map((key) => `${localize(key) ?? ""}:`).filter((text) => text !== ":");
+    return super.getMessageRolls(message)
+      .map((roll, index) => {
+        const skill = readSkillRoll(roll);
+        if (skill) return buildSkillBreakdown(skill, roll, { rollIndex: index });
+        const d20 = readD20Roll(roll, message, { skipPrefixes });
+        if (d20) return buildD20Breakdown(d20, roll, { rollIndex: index });
+        // Damage, initiative and everything else keep the generic explanation
+        return parseRoll(roll, { adapterId: ID, rollIndex: index });
+      })
+      .filter((breakdown) => breakdown?.hasVisibleContent);
+  }
+}

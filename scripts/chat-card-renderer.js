@@ -77,7 +77,8 @@ export function getChanceEnvironment(options = {}) {
       }
     },
     pf2eShowsDcs: game.pf2e?.settings?.metagame?.dcs === true,
-    daggerheartHidesTargets: daggerheartHidesTargets()
+    daggerheartHidesTargets: daggerheartHidesTargets(),
+    dsaSkipPrefixes: game.system?.id === "dsa-41" ? ["DSA.attackTarget", "DSA.zone"].map((key) => `${game.i18n.localize(key)}:`) : []
   };
 }
 

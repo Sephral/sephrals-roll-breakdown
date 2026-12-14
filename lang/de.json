@@ -263,5 +263,12 @@
   "SRB.Sample.Intelligence": "Intelligenz",
   "SRB.Sample.Perception": "Wahrnehmung",
   "SRB.Sample.Poisoned": "Vergiftet",
-  "SRB.Sample.Proficiency": "Übungsbonus"
+  "SRB.Sample.Proficiency": "Übungsbonus",
+  "SRB.Chance.Value": "Wert",
+  "SRB.Chance.DsaShort.talent": "TaW",
+  "SRB.Chance.DsaShort.spell": "ZfW",
+  "SRB.Chance.DsaShort.karma": "LkW",
+  "SRB.Chance.DsaSkillHint": "Vor dem Wurf berechnet aus den drei Eigenschaften und dem effektiven {short} {effective}, alle 8000 Würfelergebnisse gezählt. Zwei oder mehr Einsen gelingen immer, zwei oder mehr Zwanziger misslingen immer.",
+  "SRB.Chance.DsaCheckHint": "Gegen den Zielwert {target}, vor dem Wurf berechnet. Eine 1 gelingt immer, eine 20 misslingt immer, sonst darf der Wurf plus Erschwernis höchstens den Zielwert erreichen.",
+  "SRB.Chance.DsaPlainHint": "Gegen den Zielwert {target}, vor dem Wurf berechnet. Der Wurf plus Erschwernis darf höchstens den Zielwert erreichen."
 }

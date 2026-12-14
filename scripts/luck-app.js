@@ -1,5 +1,5 @@
-import { curvePoints, EXPECTED_AVERAGE, luckStats, naturalFromRoll, normalizeLuck, recordNaturals, sessionIsCurrent } from "./luck.js";
-import { getModuleLanguage, localize, MODULE_ID, SETTINGS } from "./settings.js";
+import { curvePoints, EXPECTED_AVERAGE, luckStats, mirrorRolls, mirrorStats, naturalsOfRoll, normalizeLuck, recordNaturals, sessionIsCurrent } from "./luck.js";
+import { getModuleLanguage, localize, localizeSystemTranslation, MODULE_ID, SETTINGS } from "./settings.js";
 import { countFeature } from "./usage.mjs";
 import { renderTip } from "./tips.mjs";
 
@@ -12,6 +12,20 @@ let instance = null;
 // One write after the other: a second roll may arrive before the first flag update came back
 let queue = Promise.resolve();
 
+// dsa-41: a low die is the good one. The flag holds mirrored numbers, the window shows the real ones with its own words.
+function mirrored() {
+  return game.system?.id === "dsa-41";
+}
+
+// Words of the window, the ones of the game system where it has its own
+function word(key, data) {
+  if (mirrored()) {
+    const own = localizeSystemTranslation(`SRB.Dsa41.Luck.${key}`, data);
+    if (own !== `SRB.Dsa41.Luck.${key}`) return own;
+  }
+  return localize(`Luck.${key}`, data);
+}
+
 function eveningStart() {
   try {
     return Number(game.settings.get(MODULE_ID, SETTINGS.LUCK_EVENING)) || 0;
@@ -23,7 +37,7 @@ function eveningStart() {
 // Called for every new chat message. Only the client of the author counts, and only natural d20 results.
 export function trackLuck(message, userId, rolls) {
   if (!game.user || userId !== game.user.id) return;
-  const naturals = (Array.isArray(rolls) ? rolls : []).map(naturalFromRoll).filter((value) => value !== null);
+  const naturals = (Array.isArray(rolls) ? rolls : []).flatMap((roll) => naturalsOfRoll(roll, game.system?.id));
   if (!naturals.length) return;
   queue = queue
     .then(async () => {
@@ -52,13 +66,15 @@ function fmt(value, digits = 1) {
 export function gatherLuck(user, now = Date.now()) {
   const data = normalizeLuck(user?.getFlag?.(MODULE_ID, FLAG));
   const current = sessionIsCurrent(data.session, now, eveningStart());
+  const flip = mirrored() ? mirrorStats : (stats) => stats;
+  const rolls = current ? data.session.rolls : [];
   return {
     id: user?.id,
     name: user?.name ?? "",
     isSelf: user?.id === game.user?.id,
-    session: luckStats(current ? data.session : null),
-    rolls: current ? data.session.rolls : [],
-    all: luckStats(data.all)
+    session: flip(luckStats(current ? data.session : null)),
+    rolls: mirrored() ? mirrorRolls(rolls) : rolls,
+    all: flip(luckStats(data.all))
   };
 }
 
@@ -67,23 +83,25 @@ export function gatherAll(now = Date.now()) {
   return users.map((user) => gatherLuck(user, now));
 }
 
-function verdict(stats) {
-  if (stats.n < 5) return localize("Luck.Few");
+function verdict(stats, mirror = false) {
+  if (stats.n < 5) return word("Few");
   const difference = stats.difference;
   if (Math.abs(difference) < 0.5) return localize("Luck.Even");
+  // dsa-41: the shown difference is the real one, below the average is the lucky side
+  if (mirror) return word(difference < 0 ? "Lucky" : "Unlucky", { value: fmt(Math.abs(difference)) });
   return localize(difference > 0 ? "Luck.Above" : "Luck.Below", { value: fmt(Math.abs(difference)) });
 }
 
-function statBlock(title, stats) {
+function statBlock(title, stats, mirror = false) {
   const average = stats.n ? fmt(stats.average) : "·";
   return `<section class="srb-luck__block">
     <h3>${esc(title)}</h3>
     <div class="srb-luck__big">${esc(average)}</div>
     <div class="srb-luck__small">${esc(localize("Luck.Expected", { value: fmt(EXPECTED_AVERAGE) }))}</div>
     <dl>
-      <dt>${esc(localize("Luck.Rolls"))}</dt><dd>${stats.n}</dd>
-      <dt>${esc(localize("Luck.Twenties"))}</dt><dd>${stats.c20} <span>${esc(localize("Luck.ExpectedCount", { value: fmt(stats.expected20) }))}</span></dd>
-      <dt>${esc(localize("Luck.Ones"))}</dt><dd>${stats.c1} <span>${esc(localize("Luck.ExpectedCount", { value: fmt(stats.expected1) }))}</span></dd>
+      <dt>${esc(word("Rolls"))}</dt><dd>${stats.n}</dd>
+      <dt>${esc(mirror ? word("Ones") : localize("Luck.Twenties"))}</dt><dd>${stats.c20} <span>${esc(localize("Luck.ExpectedCount", { value: fmt(stats.expected20) }))}</span></dd>
+      <dt>${esc(mirror ? word("Twenties") : localize("Luck.Ones"))}</dt><dd>${stats.c1} <span>${esc(localize("Luck.ExpectedCount", { value: fmt(stats.expected1) }))}</span></dd>
     </dl>
   </section>`;
 }
@@ -100,7 +118,7 @@ function curve(rolls) {
   </figure>`;
 }
 
-function table(rows) {
+function table(rows, mirror = false) {
   const body = rows.map((row) => `<tr${row.isSelf ? " class=\"is-self\"" : ""}>
       <th scope="row">${esc(row.name)}</th>
       <td>${row.session.n}</td><td>${row.session.n ? esc(fmt(row.session.average)) : "·"}</td><td>${row.session.c20}</td><td>${row.session.c1}</td>
@@ -109,21 +127,21 @@ function table(rows) {
   return `<table class="srb-luck__table">
     <thead>
       <tr><th rowspan="2">${esc(localize("Luck.Player"))}</th><th colspan="4">${esc(localize("Luck.Tonight"))}</th><th colspan="4">${esc(localize("Luck.Overall"))}</th></tr>
-      <tr><th>${esc(localize("Luck.Rolls"))}</th><th>${esc(localize("Luck.AverageShort"))}</th><th>20</th><th>1</th><th>${esc(localize("Luck.Rolls"))}</th><th>${esc(localize("Luck.AverageShort"))}</th><th>20</th><th>1</th></tr>
+      <tr><th>${esc(word("Rolls"))}</th><th>${esc(localize("Luck.AverageShort"))}</th><th>${mirror ? 1 : 20}</th><th>${mirror ? 20 : 1}</th><th>${esc(word("Rolls"))}</th><th>${esc(localize("Luck.AverageShort"))}</th><th>${mirror ? 1 : 20}</th><th>${mirror ? 20 : 1}</th></tr>
     </thead>
     <tbody>${body}</tbody>
   </table>`;
 }
 
-export function buildLuckHtml(rows, { isGM = false } = {}) {
+export function buildLuckHtml(rows, { isGM = false, mirror = mirrored() } = {}) {
   const own = rows.find((row) => row.isSelf) ?? rows[0] ?? gatherLuck(null);
   let html = `<div class="srb-luck">
-    <p class="srb-luck__intro">${esc(localize(isGM ? "Luck.IntroGm" : "Luck.Intro"))}</p>
-    <div class="srb-luck__blocks">${statBlock(localize("Luck.Tonight"), own.session)}${statBlock(localize("Luck.Overall"), own.all)}</div>
+    <p class="srb-luck__intro">${esc(mirror ? word(isGM ? "IntroGm" : "Intro") : localize(isGM ? "Luck.IntroGm" : "Luck.Intro"))}</p>
+    <div class="srb-luck__blocks">${statBlock(localize("Luck.Tonight"), own.session, mirror)}${statBlock(localize("Luck.Overall"), own.all, mirror)}</div>
     ${curve(own.rolls)}
-    <p class="srb-luck__verdict">${esc(verdict(own.session))}</p>`;
+    <p class="srb-luck__verdict">${esc(verdict(own.session, mirror))}</p>`;
   if (isGM) {
-    html += `${table(rows)}
+    html += `${table(rows, mirror)}
     <div class="srb-luck__footer"><button type="button" data-action="newEvening"><i class="fa-solid fa-moon" inert></i> ${esc(localize("Luck.NewEvening"))}</button></div>`;
   }
   return `${html}</div>`;

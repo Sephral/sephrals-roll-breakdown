@@ -114,6 +114,7 @@ export function buildCritParts(breakdown, words = {}) {
   if (Number.isInteger(from) && from >= 2 && from <= 20 && words.crit) parts.push(words.crit.replace("{range}", from >= 20 ? "20" : `${from}–20`));
   const margin = Number(info.critMargin);
   if (Number.isFinite(margin) && margin > 0 && words.critMargin) parts.push(words.critMargin.replace("{margin}", margin));
+  if (Array.isArray(info.extra)) for (const text of info.extra) if (typeof text === "string" && text) parts.push(text);
   if (info.natural === 20 && words.nat20) parts.push(words.nat20);
   else if (info.natural === 1 && words.nat1) parts.push(words.nat1);
   return parts;
