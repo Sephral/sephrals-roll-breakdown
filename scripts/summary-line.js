@@ -75,7 +75,8 @@ export function buildParts(breakdown, words = {}, aliases = {}) {
     const sign = expression.startsWith("-") ? "" : "+";
     parts.push(`${sign}${expression}${label ? ` ${label}` : ""}`);
   });
-  if (unlabeled !== 0) parts.push(`${signed(unlabeled)} ${words.other ?? "other"}`);
+  // a system without named sources shows the sum "7 = 3 + 4" already, "+4 other" would only repeat it
+  if (unlabeled !== 0 && !breakdown?.lineInfo?.hideOther) parts.push(`${signed(unlabeled)} ${words.other ?? "other"}`);
 
   const context = breakdown?.advantageContext;
   const state = context?.state;

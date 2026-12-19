@@ -262,7 +262,9 @@ export class Dsa41RollAdapter extends GenericRollAdapter {
         const d20 = readD20Roll(roll, message, { skipPrefixes });
         if (d20) return buildD20Breakdown(d20, roll, { rollIndex: index });
         // Damage, initiative and everything else keep the generic explanation
-        return parseRoll(roll, { adapterId: ID, rollIndex: index });
+        const plain = parseRoll(roll, { adapterId: ID, rollIndex: index });
+        if (plain) plain.lineInfo = { ...plain.lineInfo, hideOther: true };
+        return plain;
       })
       .filter((breakdown) => breakdown?.hasVisibleContent);
   }
