@@ -139,6 +139,8 @@ export function readSkillRoll(roll) {
     unlisted: modifier - listed,
     cap: parsed.cap,
     fromCheck: Boolean(stored),
+    // Newer versions keep the points on two 1s and name how many are left
+    kept: number(check?.kept),
     effective,
     storedTotal: number(roll?.total),
     skillType: typeof data.skillType === "string" ? data.skillType : "talent",

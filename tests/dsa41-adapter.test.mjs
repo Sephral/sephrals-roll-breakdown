@@ -103,3 +103,29 @@ test("dsa-41 leaves other rolls to the generic explanation and other systems alo
   globalThis.game.system.id = "dnd5e";
   assert.equal(adapter.supportsMessage({ rolls: [damage] }), false);
 });
+
+test("dsa-41 modifiers show the texts of the system, not their inner names", async () => {
+  install();
+  const known = { "DSA.ironBan": "Bann des Eisens", "DSA.variant": "Variante", "DSA.spontaneousModifications": "Spontane Modifikation", "DSA.reduceCost": "Kosten einsparen" };
+  const before = globalThis.game.i18n.localize;
+  globalThis.game.i18n.localize = (key) => known[key] ?? before(key);
+  const adapter = await load();
+  const roll = skill([4, 5, 6], { pool: 1, cap: 13, data: { modifiers: [
+    ["a", { name: "ironBan", mod: 3 }],
+    ["b", { name: "Hohe Wand", class: "variant", mod: 3, nameIsLocalized: true }],
+    ["c", { name: "reduceCost", class: "spontaneousModifications", mod: 3, multiplier: 2 }]
+  ] } });
+  roll.total = 1;
+  const [breakdown] = await adapter.buildBreakdowns({ id: "d9", rolls: [roll], flags: {} });
+  assert.deepEqual(breakdown.modifiers.map((m) => m.sourceLabel), ["Bann des Eisens", "Variante (Hohe Wand)", "2 x Spontane Modifikation (Kosten einsparen)"]);
+});
+
+test("dsa-41 two 1s keep the points the check names", async () => {
+  install();
+  const adapter = await load();
+  const roll = skill([1, 1, 20], { pool: 1, cap: 13, data: { check: { skillValue: 13, mod: 12, kept: 10 }, modifiers: [["a", { name: "Wunden", mod: 12, nameIsLocalized: true }]] } });
+  roll.total = 10;
+  const [breakdown] = await adapter.buildBreakdowns({ id: "d10", rolls: [roll], flags: {} });
+  assert.match(breakdown.lineInfo.totalText, /^10 /);
+  assert.equal(breakdown.sections.length, 1);
+});

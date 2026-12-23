@@ -33,7 +33,7 @@ function whole(value, fallback = 0) {
  *   cap: the highest points left the formula allows (the system's formula holds it); default skill value (at least 1 with minOne)
  * Returns { effective, deficit, pool, perDie, spent, raw, cap, capped, points, success, critical }.
  */
-export function evaluateSkillCheck({ attributes, dice, skillValue, modifier = 0, cap = null, minOne = true } = {}) {
+export function evaluateSkillCheck({ attributes, dice, skillValue, modifier = 0, cap = null, minOne = true, kept = null } = {}) {
   const taw = whole(skillValue);
   const mod = whole(modifier);
   const effective = taw - mod;
@@ -56,7 +56,8 @@ export function evaluateSkillCheck({ attributes, dice, skillValue, modifier = 0,
   const critical = twenties >= 2 ? "doubleTwenty" : ones >= 2 ? "doubleOne" : null;
   const success = critical === "doubleTwenty" ? false : critical === "doubleOne" ? true : left >= 0;
   // A success always yields at least 1 point in the current system
-  const points = success && minOne && left < 1 ? 1 : left;
+  // Two 1s keep the points the check names
+  const points = critical === "doubleOne" && kept !== null ? whole(kept) : success && minOne && left < 1 ? 1 : left;
   return { effective, deficit, pool, perDie, spent, raw, cap: limit, capped, points, success, critical };
 }
 

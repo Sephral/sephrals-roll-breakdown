@@ -40,10 +40,15 @@ function attributeName(entry) {
   return localize(`DSA.${entry.name}`) ?? entry.name ?? "?";
 }
 
+// The system names its modifiers without the prefix of its texts ("ironBan" is the text DSA.ironBan).
+function term(name) {
+  return localize(name) ?? localize(`DSA.${name}`) ?? name;
+}
+
 function modifierLabel(modifier) {
-  let label = modifier.nameIsLocalized ? modifier.name : (localize(modifier.name) ?? modifier.name);
-  if (modifier.className && modifier.name !== modifier.className) label = `${localize(modifier.className) ?? modifier.className} (${label})`;
-  if (modifier.source) label += ` [${localize(modifier.source) ?? modifier.source}]`;
+  let label = modifier.nameIsLocalized ? modifier.name : term(modifier.name);
+  if (modifier.className && modifier.name !== modifier.className) label = `${term(modifier.className)} (${label})`;
+  if (modifier.source) label += ` [${term(modifier.source)}]`;
   if (modifier.multiplier > 1) label = `${modifier.multiplier} x ${label}`;
   return label || systemText("Dsa41.Modifier");
 }
@@ -90,7 +95,8 @@ export function buildSkillBreakdown(model, roll, { rollIndex = 0 } = {}) {
     dice: model.dice,
     skillValue: model.skillValue,
     modifier: model.modifier,
-    cap: model.cap
+    cap: model.cap,
+    kept: model.kept
   });
   const breakdown = baseBreakdown(roll, rollIndex);
   breakdown.diceTerms = result.perDie.map((entry, index) => {
@@ -121,7 +127,7 @@ export function buildSkillBreakdown(model, roll, { rollIndex = 0 } = {}) {
   if (model.baseValue !== null && model.bonuses.length && model.baseValue !== model.skillValue) {
     valueItems.push(createItem({ text: systemText("Dsa41.BaseValue"), value: String(model.baseValue) }));
     for (const bonus of model.bonuses) {
-      const name = bonus.kind ? systemText(`Dsa41.Bonus.${bonus.kind}`) : (localize(bonus.name) ?? bonus.name);
+      const name = bonus.kind ? systemText(`Dsa41.Bonus.${bonus.kind}`) : term(bonus.name);
       valueItems.push(createItem({ text: name, value: signed(bonus.value) }));
     }
   }
@@ -145,12 +151,14 @@ export function buildSkillBreakdown(model, roll, { rollIndex = 0 } = {}) {
   }
   if (result.raw >= 0 || result.success) {
     const tags = [];
-    if (result.capped) tags.push(systemText("Dsa41.Capped", { short }));
+    const kept = result.critical === "doubleOne" && Number.isFinite(model.kept);
+    if (kept) tags.push(systemText("Dsa41.doubleOne"));
+    else if (result.capped) tags.push(systemText("Dsa41.Capped", { short }));
     else if (result.success && result.raw < 1) tags.push(systemText("Dsa41.AtLeastOne"));
     valueItems.push(createItem({
       text: systemText("Dsa41.Left", { points }),
       tag: tags[0] ?? null,
-      tooltip: result.capped ? systemText("Dsa41.CappedHint", { short, cap: result.cap }) : null,
+      tooltip: result.capped && !kept ? systemText("Dsa41.CappedHint", { short, cap: result.cap }) : null,
       value: String(result.points)
     }));
   }
