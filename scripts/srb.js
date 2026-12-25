@@ -11,6 +11,7 @@ import { ChatCardRenderer } from "./chat-card-renderer.js";
 import { debugTrace, registerDebug } from "./debug.js";
 import { saveDebugFile } from "./debug-file.mjs";
 import { registerHubModule } from "./hub.mjs";
+import { registerTools } from "./menu.mjs";
 import { registerTips } from "./tips.mjs";
 import { applyGmRollPrivacy, isOwnHiddenGmRoll, PRIVACY_KINDS } from "./gm-roll-privacy.js";
 import { RollBreakdownService } from "./roll-breakdown-service.js";
@@ -20,6 +21,7 @@ import {
   getLineParts,
   ensureModuleTranslationsLoaded,
   ensureSystemTranslationsLoaded,
+  localize,
   migrateLegacyVisibility,
   MODULE_ID,
   registerSettings,
@@ -27,7 +29,7 @@ import {
 } from "./settings.js";
 import { Dnd5eRollAdapter, rememberRollContext } from "./adapters/dnd5e-adapter.js";
 import { TESTED_VERSIONS, noticeNewVersions, runSelfTest } from "./selftest.js";
-import { refreshLuckWindow, trackLuck } from "./luck-app.js";
+import { openLuck, refreshLuckWindow, trackLuck } from "./luck-app.js";
 import { countFeature, registerUsage } from "./usage.mjs";
 import { sampleWindows } from "./sample-windows.js";
 
@@ -117,6 +119,7 @@ function lineTips() {
 
 Hooks.once("init", () => {
   registerHubModule({ moduleId: MODULE_ID, tested: TESTED_VERSIONS });
+  registerTools(MODULE_ID, { tools: [{ id: "luck", title: () => localize("Luck.Title"), icon: "fa-solid fa-clover", category: "table", order: 50, open: () => openLuck() }] });
   service.adapter = createAdapter();
   const module = game.modules?.get?.(MODULE_ID);
   if (module) module.api = api;
