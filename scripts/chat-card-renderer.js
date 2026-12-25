@@ -40,7 +40,7 @@ function getSections(breakdown, placement) {
 
 function formatSignedNumber(value) {
   if (!Number.isFinite(value)) return "0";
-  return value >= 0 ? `+${value}` : String(value);
+  return value >= 0 ? `+${value}` : `−${Math.abs(value)}`;
 }
 
 function decorateAdvantageAttribution(attribution, labels) {

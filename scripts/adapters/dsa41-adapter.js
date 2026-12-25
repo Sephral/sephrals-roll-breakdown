@@ -72,18 +72,22 @@ function baseBreakdown(roll, rollIndex) {
   };
 }
 
-// The modifiers as the effect they have on the check: a positive modifier of the system makes it harder, so it shows as a minus.
+// The modifiers with the sign of the rules and of the chat card: a plus makes the check harder, a minus easier.
+function dsaModifier(entry) {
+  return { ...createDataModifier(entry), valueText: signed(entry.value) };
+}
+
 function addModifiers(breakdown, model) {
   for (const modifier of model.modifiers) {
     if (!modifier.value) continue;
-    breakdown.modifiers.push(createDataModifier({
+    breakdown.modifiers.push(dsaModifier({
       label: modifierLabel(modifier),
-      value: -modifier.value,
+      value: modifier.value,
       detail: modifier.modifierType ? systemText(`Dsa41.ModifierType.${modifier.modifierType}`) : null
     }));
   }
   if (model.unlisted) {
-    breakdown.modifiers.push(createDataModifier({ label: systemText("Dsa41.Modifier"), value: -model.unlisted, confidence: "derived" }));
+    breakdown.modifiers.push(dsaModifier({ label: systemText("Dsa41.Modifier"), value: model.unlisted, confidence: "derived" }));
   }
   breakdown.totalStaticModifier = breakdown.modifiers.reduce((sum, entry) => sum + entry.value, 0);
 }

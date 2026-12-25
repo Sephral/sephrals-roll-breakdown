@@ -39,8 +39,9 @@ test("dsa-41 3d20 check explains each die, the points spent and what is left", a
   assert.deepEqual(breakdown.diceTerms.map((t) => [t.sourceLabel, t.totalText]), [["MU 20", "4"], ["GE 16", "19"], ["KK 20", "12"]]);
   assert.equal(breakdown.diceTerms[1].notes.length, 1);
   assert.match(breakdown.diceTerms[1].notes[0], /3/);
-  assert.deepEqual(breakdown.modifiers.map((m) => [m.sourceLabel, m.value]), [["Wunden", -6], ["Belastung", -3]]);
-  assert.equal(breakdown.totalStaticModifier, -9);
+  assert.deepEqual(breakdown.modifiers.map((m) => [m.sourceLabel, m.value]), [["Wunden", 6], ["Belastung", 3]]);
+  assert.deepEqual(breakdown.modifiers.map((m) => m.valueText), ["+6", "+3"]);
+  assert.equal(breakdown.totalStaticModifier, 9);
   const rows = breakdown.sections[0].items;
   assert.deepEqual(rows.map((r) => r.value), ["13", "13 − 9 = 4", "3", "1"]);
   assert.ok(breakdown.pills.some((p) => /1 TaP\*|1 TP\*/.test(p.text)));
