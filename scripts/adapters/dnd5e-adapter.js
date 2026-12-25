@@ -1,5 +1,5 @@
 import { GenericRollAdapter } from "./generic-adapter.js";
-import { getTermExpression, getTermType, hasNestedDice, isDiceTerm, namesOwnTerms, parseRoll, toFiniteNumber } from "../formula-parser.js";
+import { getTermExpression, getTermType, groupTerms, hasNestedDice, isDiceTerm, namesOwnTerms, parseRoll, toFiniteNumber } from "../formula-parser.js";
 import { ensureSystemTranslationsLoaded, localizeSystemTranslation, MODULE_ID } from "../settings.js";
 import { createPill, systemText } from "./system-adapter-utils.js";
 
@@ -560,15 +560,11 @@ function createCandidate(label, expression, { sourceType = "effect", confidence 
     return [];
   }
 
-  let pendingOperator = "+";
   let skipHelper = negative;
   const segments = [];
-  for (const term of roll.terms ?? []) {
-    const termType = getTermType(term);
-    if (termType === "OperatorTerm") {
-      pendingOperator = String(term?.operator ?? "+").trim() === "-" ? "-" : "+";
-      continue;
-    }
+  for (const { operator, term, product } of groupTerms(roll.terms)) {
+    const termType = product ? "Product" : getTermType(term);
+    const pendingOperator = operator === "-" ? "-" : "+";
     if (skipHelper) {
       skipHelper = false;
       continue;
@@ -588,9 +584,8 @@ function createCandidate(label, expression, { sourceType = "effect", confidence 
       rawExpression: getTermExpression(term),
       signedValue,
       faces: toFiniteNumber(term?.faces),
-      classification: isDiceTerm(term) ? "dice" : hasNestedDice(term) ? "computed" : rawNumericValue === null ? "unresolved" : "modifier"
+      classification: product ?? (isDiceTerm(term) ? "dice" : hasNestedDice(term) ? "computed" : rawNumericValue === null ? "unresolved" : "modifier")
     });
-    pendingOperator = "+";
   }
 
   return segments;

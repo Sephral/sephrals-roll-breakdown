@@ -125,6 +125,46 @@ test("helper functions normalize numeric and dice term behavior", async () => {
   assert.equal(unresolved.sourceConfidence, "partial");
 });
 
+test("parseRoll keeps the factors of a product together", async () => {
+  resetGlobals();
+  globalThis.foundry = { dice: { terms: { DiceTerm } } };
+  const parser = await importStable("scripts/formula-parser.js");
+  const { totalText } = await importStable("scripts/line-parts.js");
+  const d6 = (total) => new DiceTerm("1d6", total, { number: 1, faces: 6 });
+  const op = (operator) => new OperatorTerm(operator);
+  const parse = (total, ...terms) => parser.parseRoll({ formula: "x", total, terms });
+
+  // 1 * 1d6 is a plain die
+  const neutral = parse(6, new NumericTerm(1), op("*"), d6(6));
+  assert.deepEqual([neutral.diceTerms.length, neutral.modifiers.length, neutral.unresolvedTerms.length], [1, 0, 0]);
+  assert.equal(neutral.diceTerms[0].expression, "1d6");
+  assert.equal(neutral.diceTerms[0].faces, 6);
+  assert.equal(neutral.hasVisibleContent, false);
+  assert.equal(totalText(neutral), "6");
+
+  const four = parse(17, new NumericTerm(4), op("*"), d6(3), op("+"), new NumericTerm(5));
+  assert.equal(four.diceTerms[0].expression, "4 × 1d6");
+  assert.equal(four.diceTerms[0].total, 12);
+  assert.equal(four.totalStaticModifier, 5);
+  assert.equal(totalText(four), "17 = 12 + 5");
+
+  // the minus stands before the whole product, numbers alone are a modifier
+  const numbers = parse(4, new DiceTerm("1d20", 10, { number: 1, faces: 20 }), op("-"), new NumericTerm(2, { label: "Rage" }), op("*"), new NumericTerm(3));
+  assert.deepEqual(numbers.modifiers.map((modifier) => [modifier.expression, modifier.value, modifier.sourceLabel]), [["- 2 × 3", -6, "Rage"]]);
+  assert.equal(numbers.totalStaticModifier, -6);
+
+  const half = parse(3, d6(6), op("/"), new NumericTerm(2));
+  assert.deepEqual([half.diceTerms[0].expression, half.diceTerms[0].total], ["1d6 / 2", 3]);
+  const inverse = parse(0.5, new NumericTerm(1), op("/"), d6(2));
+  assert.deepEqual([inverse.diceTerms[0].expression, inverse.diceTerms[0].total], ["1 / 1d6", 0.5]);
+
+  // dice inside brackets, and a factor without a value
+  const nested = parse(8, new NumericTerm(2), op("*"), new ParentheticalTerm(4, "(1d4 + 1)", { rolls: [{ dice: [{}] }] }));
+  assert.deepEqual([nested.computedTerms[0].expression, nested.computedTerms[0].total], ["2 × (1d4 + 1)", 8]);
+  const broken = parse(null, new NumericTerm(2), op("*"), new StringTerm("mystery"));
+  assert.equal(broken.unresolvedTerms.length, 1);
+});
+
 test("parseRoll handles unresolved numeric operators, derived totals, and empty rolls", async () => {
   resetGlobals();
   globalThis.foundry = { dice: { terms: { DiceTerm } } };

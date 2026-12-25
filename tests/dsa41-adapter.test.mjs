@@ -47,6 +47,18 @@ test("dsa-41 3d20 check explains each die, the points spent and what is left", a
   assert.match(breakdown.lineInfo.totalText, /^1 /);
 });
 
+test("dsa-41 names the points as the card does: talent, spell, ritual, liturgy", async () => {
+  install();
+  const adapter = await load();
+  for (const [skillType, short, points] of [["talent", "TV", "TP*"], ["spell", "SV", "SP*"], ["formula", "SV", "SP*"], ["ritual", "RV", "RP*"], ["liturgy", "KV", "KP*"]]) {
+    const roll = skill([4, 19, 12], { pool: 13, cap: 13, data: { skillType } });
+    roll.total = 10;
+    const [breakdown] = await adapter.buildBreakdowns({ id: `k-${skillType}`, rolls: [roll], flags: {} });
+    assert.ok(breakdown.pills.some((p) => p.text === `${short} 13`), skillType);
+    assert.ok(breakdown.lineInfo.totalText.endsWith(points), `${skillType}: ${breakdown.lineInfo.totalText}`);
+  }
+});
+
 test("dsa-41 3d20 check with double 1 and a failure by double 20", async () => {
   install();
   const adapter = await load();
@@ -102,6 +114,45 @@ test("dsa-41 leaves other rolls to the generic explanation and other systems alo
   assert.ok(Array.isArray(result));
   globalThis.game.system.id = "dnd5e";
   assert.equal(adapter.supportsMessage({ rolls: [damage] }), false);
+});
+
+test("dsa-41 initiative names what its number is made of, for those who may open the character", async () => {
+  install();
+  const localize = globalThis.game.i18n.localize;
+  globalThis.game.i18n.localize = (key) => ({ "DSA.initiative": "Initiative", "DSA.initiativePart.base": "INI-Basiswert", "DSA.initiativePart.reflexes": "Kampfreflexe" })[key] ?? localize(key);
+  const adapter = await load();
+  const roll = (options = {}) => ({ formula: "1d6 + 18", total: 21, dice: [new Die(3)], terms: [Object.assign(new Die(3), { number: 1, faces: 6, total: 3, expression: "1d6" }), new OperatorTerm("+"), new NumericTerm(18)], options });
+  const initiative = { base: 12, parts: [{ name: "reflexes", mod: 4 }, { name: "weapon", mod: 2, label: "Schwert" }, { name: "reflexesTooHeavy", mod: 0 }] };
+  const read = async (message) => (await adapter.buildBreakdowns(message))[0].modifiers.map((m) => [m.sourceLabel, m.value]);
+  const message = (options) => ({ id: "i1", rolls: [roll(options)], flags: { core: { initiativeRoll: true } }, speaker: {} });
+  globalThis.game.user = { isGM: true };
+  assert.deepEqual(await read(message({ initiative })), [["INI-Basiswert", 12], ["Kampfreflexe", 4], ["Schwert", 2]]);
+  assert.deepEqual(await read(message({ initiative: { base: 11, parts: [] } })), [["Initiative", 18]], "numbers that do not add up are not shown");
+  assert.deepEqual(await read(message({})), [["Initiative", 18]], "a roll from before");
+  globalThis.game.user = { isGM: false };
+  assert.deepEqual(await read(message({ initiative })), [["Initiative", 18]], "a player does not read the values of a foe");
+});
+
+test("dsa-41 damage names its fixed number in the reader's language", async () => {
+  install();
+  const localize = globalThis.game.i18n.localize;
+  globalThis.game.i18n.localize = (key) => (key === "DSA.fixedDamage" ? "Feste TP" : localize(key));
+  const adapter = await load();
+  const roll = (options) => ({ formula: "1d6 + 7", total: 11, dice: [new Die(4)], terms: [Object.assign(new Die(4), { number: 1, faces: 6, total: 4, expression: "1d6" }), new OperatorTerm("+"), Object.assign(new NumericTerm(7), { options })], options: {} });
+  const read = async (options) => (await adapter.buildBreakdowns({ id: "f1", rolls: [roll(options)], flags: {}, speaker: {} }))[0].modifiers.map((m) => [m.sourceLabel, m.value]);
+  assert.deepEqual(await read({ flavor: "Fixed damage", damageLabel: "fixedDamage" }), [["Feste TP", 7]]);
+  assert.deepEqual(await read({ flavor: "Fixed damage" }), [["Fixed damage", 7]], "a roll from before");
+});
+
+test("dsa-41 dice carry the letter of the system's language", async () => {
+  install();
+  const localize = globalThis.game.i18n.localize;
+  const adapter = await load();
+  const roll = { formula: "1d6 + 4", total: 7, dice: [new Die(3)], terms: [Object.assign(new Die(3), { number: 1, faces: 6, total: 3, expression: "1d6" }), new OperatorTerm("+"), new NumericTerm(4)], options: {} };
+  const dice = async () => (await adapter.buildBreakdowns({ id: "w1", rolls: [roll], flags: {}, speaker: {} }))[0].diceTerms.map((t) => t.expression);
+  assert.deepEqual(await dice(), ["1d6"]);
+  globalThis.game.i18n.localize = (key) => (key === "DSA.unit.dice" ? "W" : localize(key));
+  assert.deepEqual(await dice(), ["1W6"]);
 });
 
 test("dsa-41 modifiers show the texts of the system, not their inner names", async () => {

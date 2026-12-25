@@ -4,6 +4,7 @@ import { ensureSystemTranslationsLoaded } from "../settings.js";
 import { evaluateSkillCheck } from "../dsa-rules.js";
 import { evaluateD20Model } from "../dsa-targets.js";
 import { readD20Roll, readSkillRoll } from "../dsa-roll-data.js";
+import { getSpeakerActor } from "../roll-actors.js";
 import { createDataModifier, createItem, createPill, createSection, finalizeBreakdown, systemText } from "./system-adapter-utils.js";
 
 // The checks of the game system dsa-41: a 3d20 check explains each die against its attribute, the points that make up for it
@@ -25,9 +26,10 @@ function signed(value) {
   return value >= 0 ? `+${value}` : `−${Math.abs(value)}`;
 }
 
-// talent, spell or karma value
+// talent, spell, ritual or karma value, as the chat card of the system names them
 function valueKind(skillType) {
-  if (["spell", "formula", "source", "ritual"].includes(skillType)) return "Spell";
+  if (skillType === "ritual") return "Ritual";
+  if (["spell", "formula", "source"].includes(skillType)) return "Spell";
   if (["liturgy", "karma"].includes(skillType)) return "Karma";
   return "Talent";
 }
@@ -250,6 +252,41 @@ export function buildD20Breakdown(model, roll, { rollIndex = 0 } = {}) {
   return breakdown;
 }
 
+// Initiative is a die plus one number. The roll carries what the number is made of (options.initiative), but only those
+// who may open the character see it, everybody else reads one line. Older rolls have the number alone.
+function nameInitiative(breakdown, roll, message, actor) {
+  const parts = roll?.options?.initiative;
+  if (!parts && !message?.flags?.core?.initiativeRoll) return;
+  const fixed = breakdown.totalStaticModifier;
+  if (!fixed) return;
+  const lines = [{ name: "base", mod: Number(parts?.base) }, ...(Array.isArray(parts?.parts) ? parts.parts : [])].filter((entry) => entry.mod);
+  const known = lines.reduce((sum, entry) => sum + entry.mod, 0) === fixed;
+  const open = Boolean(globalThis.game?.user?.isGM || actor?.isOwner);
+  breakdown.modifiers = known && open
+    ? lines.map((entry) => createDataModifier({ label: entry.label ?? localize(`DSA.initiativePart.${entry.name}`) ?? term("initiative"), value: entry.mod }))
+    : [createDataModifier({ label: term("initiative"), value: fixed })];
+  summarizeBreakdown(breakdown);
+  breakdown.totalStaticModifier = fixed;
+}
+
+// The system names the fixed numbers of a damage roll in the language of whoever rolled and leaves the key beside it.
+function nameDamage(breakdown, roll) {
+  for (const { options } of roll?.terms ?? []) {
+    const text = options?.damageLabel ? localize(`DSA.${options.damageLabel}`) : null;
+    if (!text) continue;
+    for (const entry of breakdown.modifiers) if (entry.sourceLabel === options.flavor) entry.sourceLabel = text;
+  }
+}
+
+// The chat card of the system writes dice with the letter of the language (1W6 in German), the breakdown says the same.
+function writeDice(breakdown) {
+  const letter = localize("DSA.unit.dice");
+  if (!letter) return;
+  for (const entry of breakdown.diceTerms) {
+    if (typeof entry.expression === "string") entry.expression = entry.expression.replace(/d(?=\d)/g, letter);
+  }
+}
+
 export class Dsa41RollAdapter extends GenericRollAdapter {
   constructor() {
     super();
@@ -271,7 +308,12 @@ export class Dsa41RollAdapter extends GenericRollAdapter {
         if (d20) return buildD20Breakdown(d20, roll, { rollIndex: index });
         // Damage, initiative and everything else keep the generic explanation
         const plain = parseRoll(roll, { adapterId: ID, rollIndex: index });
-        if (plain) plain.lineInfo = { ...plain.lineInfo, hideOther: true };
+        if (plain) {
+          nameInitiative(plain, roll, message, getSpeakerActor(message));
+          nameDamage(plain, roll);
+          writeDice(plain);
+          plain.lineInfo = { ...plain.lineInfo, hideOther: true };
+        }
         return plain;
       })
       .filter((breakdown) => breakdown?.hasVisibleContent);

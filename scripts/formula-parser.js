@@ -132,6 +132,90 @@ function createComputedTerm(term, operator, numericValue) {
   };
 }
 
+const FACTOR_OPERATORS = new Map([["*", "×"], ["/", "/"], ["%", "%"]]);
+
+function factorValue(term) {
+  const value = term?.total ?? term?.number ?? term?.term;
+  return value === undefined || value === null ? null : toFiniteNumber(value);
+}
+
+// 1 * 1d6 is 1d6: a plain factor 1 changes nothing.
+function isNeutralFactor({ operator, term }) {
+  return operator !== "%" && !isDiceTerm(term) && !hasNestedDice(term) && factorValue(term) === 1;
+}
+
+// The factors of one product as a single part, or null when a factor has no value.
+function createProduct(factors) {
+  const significant = factors.filter((factor) => !isNeutralFactor(factor));
+  if (!significant.length) return factors[0];
+  if (significant.length === 1 && !["/", "%"].includes(significant[0].operator)) return significant[0];
+
+  let total = null;
+  let expression = "";
+  for (const { operator, term } of significant) {
+    const value = factorValue(term);
+    if (value === null) return null;
+    const text = isDiceTerm(term) ? getDiceDisplayExpression(term) : getTermExpression(term);
+    if (total === null) {
+      // 1 / 2d6: the 1 left out above divides after all
+      const divided = operator === "/" || operator === "%";
+      total = divided ? (operator === "/" ? 1 / value : 1 % value) : value;
+      expression = divided ? `1 ${FACTOR_OPERATORS.get(operator)} ${text}` : text;
+      continue;
+    }
+    if (operator === "*") total *= value;
+    else if (operator === "/") total /= value;
+    else total %= value;
+    expression += ` ${FACTOR_OPERATORS.get(operator)} ${text}`;
+  }
+  if (!Number.isFinite(total)) return null;
+
+  const labeled = significant.find(({ term }) => getSourceLabel(term));
+  const hasDice = significant.some(({ term }) => isDiceTerm(term));
+  const nested = !hasDice && significant.some(({ term }) => hasNestedDice(term));
+  return {
+    term: { formula: expression, total: Math.round(total * 1e6) / 1e6, label: labeled ? getSourceLabel(labeled.term) : null },
+    termIndex: factors[0].termIndex,
+    product: hasDice ? "dice" : nested ? "computed" : "modifier"
+  };
+}
+
+// The added parts of a roll: [{ operator, term, termIndex, product }]. Factors belong together, 4 * 1d6 is one part and
+// not a 4 beside a die. A product Foundry gave no value for stays split, its operators name the missing parts.
+export function groupTerms(terms) {
+  const list = Array.isArray(terms) ? terms : [];
+  const parts = [];
+  let operator = "+";
+  let factors = [];
+  let factorOperator = null;
+  const flush = () => {
+    factorOperator = null;
+    if (!factors.length) return;
+    const product = factors.length > 1 ? createProduct(factors) : null;
+    if (product) parts.push({ product: null, ...product, operator });
+    else for (const [index, factor] of factors.entries()) parts.push({ ...factor, operator: index ? factor.operator : operator, product: null });
+    factors = [];
+    operator = "+";
+  };
+  for (const [termIndex, term] of list.entries()) {
+    if (getTermType(term) === "OperatorTerm") {
+      const next = normalizeOperator(term);
+      if (FACTOR_OPERATORS.has(next) && factors.length) {
+        factorOperator = next;
+        continue;
+      }
+      flush();
+      operator = next;
+      continue;
+    }
+    if (factors.length && factorOperator === null) flush();
+    factors.push({ operator: factorOperator ?? "*", term, termIndex });
+    factorOperator = null;
+  }
+  flush();
+  return parts;
+}
+
 export function parseRoll(roll, { adapterId = "generic", rollIndex = 0, termSourceResolver = null } = {}) {
   const breakdown = {
     adapterId,
@@ -148,16 +232,10 @@ export function parseRoll(roll, { adapterId = "generic", rollIndex = 0, termSour
     hasVisibleContent: false
   };
 
-  let pendingOperator = "+";
-  for (const [termIndex, term] of (roll?.terms ?? []).entries()) {
-    const termType = getTermType(term);
+  for (const { operator: pendingOperator, term, termIndex, product } of groupTerms(roll?.terms)) {
+    const termType = product ? "Product" : getTermType(term);
 
-    if (termType === "OperatorTerm") {
-      pendingOperator = normalizeOperator(term);
-      continue;
-    }
-
-    if (termType === "NumericTerm") {
+    if (termType === "NumericTerm" || product === "modifier") {
       const numericValue = toFiniteNumber(term?.total ?? term?.number ?? term?.term);
       if (numericValue === null || !["+", "-"].includes(pendingOperator)) {
         breakdown.unresolvedTerms.push(resolveTermSource(termSourceResolver, {
@@ -191,11 +269,10 @@ export function parseRoll(roll, { adapterId = "generic", rollIndex = 0, termSour
         breakdown.totalStaticModifier += modifier.value;
       }
 
-      pendingOperator = "+";
       continue;
     }
 
-    if (isDiceTerm(term)) {
+    if (product === "dice" || isDiceTerm(term)) {
       const diceTerm = resolveTermSource(termSourceResolver, {
         classification: "dice",
         adapterId,
@@ -218,13 +295,12 @@ export function parseRoll(roll, { adapterId = "generic", rollIndex = 0, termSour
         sourceType: null
       });
       breakdown.diceTerms.push(diceTerm);
-      pendingOperator = "+";
       continue;
     }
 
     const numericValue = toFiniteNumber(term?.total);
     if (numericValue !== null && ["+", "-"].includes(pendingOperator)) {
-      if (hasNestedDice(term)) {
+      if (product === "computed" || hasNestedDice(term)) {
         breakdown.computedTerms.push(resolveTermSource(termSourceResolver, {
           classification: "computed",
           adapterId,
@@ -255,7 +331,6 @@ export function parseRoll(roll, { adapterId = "generic", rollIndex = 0, termSour
         }, createModifier(term, pendingOperator, numericValue, "derived")));
       }
 
-      pendingOperator = "+";
       continue;
     }
 
@@ -271,7 +346,6 @@ export function parseRoll(roll, { adapterId = "generic", rollIndex = 0, termSour
       expression: getTermExpression(term),
       signedValue: null
     }, createUnresolvedTerm(term, pendingOperator)));
-    pendingOperator = "+";
   }
 
   return summarizeBreakdown(breakdown);

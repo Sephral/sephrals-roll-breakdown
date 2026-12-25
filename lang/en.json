@@ -267,6 +267,7 @@
   "SRB.Chance.Value": "Value",
   "SRB.Chance.DsaShort.talent": "TV",
   "SRB.Chance.DsaShort.spell": "SV",
+  "SRB.Chance.DsaShort.ritual": "RV",
   "SRB.Chance.DsaShort.karma": "KV",
   "SRB.Chance.DsaSkillHint": "Worked out before the roll from the three attributes and the effective {short} {effective}, every one of the 8000 dice results counted. Two or more 1s always succeed, two or more 20s always fail.",
   "SRB.Chance.DsaCheckHint": "Against the target value {target}, worked out before the roll. A 1 always succeeds, a 20 always fails, otherwise the roll plus modifier must not be higher than the target value.",

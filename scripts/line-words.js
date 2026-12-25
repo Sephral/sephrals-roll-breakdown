@@ -67,9 +67,10 @@ export function getLineAliases() {
   return aliases;
 }
 
-// talent, spell or karma value, by the skill type of the roll
+// talent, spell, ritual or karma value, by the skill type of the roll
 function dsaValueKind(skillType) {
-  if (["spell", "formula", "source", "ritual"].includes(skillType)) return "spell";
+  if (skillType === "ritual") return "ritual";
+  if (["spell", "formula", "source"].includes(skillType)) return "spell";
   if (["liturgy", "karma"].includes(skillType)) return "karma";
   return "talent";
 }
