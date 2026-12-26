@@ -181,3 +181,76 @@ test("dsa-41 two 1s keep the points the check names", async () => {
   assert.match(breakdown.lineInfo.totalText, /^10 /);
   assert.equal(breakdown.sections.length, 1);
 });
+
+// The system keeps the magic resistance of an enemy with the GM (setting hide-npc-values), its card names the row without the number
+const VEILED = { "DSA.veiled.and.mr": "und MR", "DSA.veiled.all.mr": "Höchste MR der Ziele", "DSA.veiled.help": "Diesen Wert kennt nur die Spielleitung." };
+function installVeiled({ isGM = false, hides = true } = {}) {
+  install();
+  const { game } = globalThis;
+  const before = game.i18n.localize;
+  game.i18n.localize = (key) => VEILED[key] ?? before(key);
+  game.i18n.format = (key, data) => (key === "DSA.veiled.of.mr" ? `MR von ${data.name}` : key);
+  const settings = game.settings ?? {};
+  game.settings = { ...settings, get: (scope, key) => (scope === "dsa-41" ? key === "hide-npc-values" && hides : settings.get?.(scope, key)) };
+  game.user = { ...game.user, isGM };
+}
+const against = (dice, total, more = []) => {
+  const roll = skill(dice, { pool: 3, cap: 14, data: { skillType: "spell", check: { skillValue: 14, mod: 11 }, modifiers: [
+    ["custom", { name: "Individuell", mod: 1, nameIsLocalized: true }],
+    ["magicResistance", { name: "Magieresistenz", mod: 10, nameIsLocalized: true, veiled: { kind: "mr", of: "Kriegerin" } }], ...more] } });
+  roll.total = total;
+  return roll;
+};
+const NUMBERS = /10|11|-7|−7|[^\d]3[^\d]/;
+
+test("dsa-41 leaves out what would tell a player the magic resistance of an enemy", async () => {
+  installVeiled();
+  const adapter = await load();
+  const [failed] = await adapter.buildBreakdowns({ id: "v1", rolls: [against([12, 20, 19], -1)], flags: {} });
+  assert.deepEqual(failed.modifiers.map((m) => [m.sourceLabel, m.valueText]), [["Individuell", "+1"], ["MR von Kriegerin", "?"]]);
+  assert.equal(failed.staticModifierText, "+1 und MR");
+  assert.equal(failed.formula, "");
+  assert.deepEqual(failed.sections.flatMap((s) => s.items.map((i) => i.value)), ["14"]);
+  assert.deepEqual(failed.diceTerms.map((t) => [t.sourceLabel, t.notes.length]), [["MU 20", 0], ["GE 16", 0], ["KK 20", 0]]);
+  assert.equal(failed.pills.length, 2);
+  assert.equal(/\d/.test(failed.lineInfo.totalText), false);
+  assert.equal(NUMBERS.test(JSON.stringify([failed.modifiers, failed.sections, failed.pills, failed.lineInfo, failed.staticModifierText])), false);
+  // The points of a success stand on the card of the system too
+  const [made] = await adapter.buildBreakdowns({ id: "v2", rolls: [against([4, 5, 6], 3)], flags: {} });
+  assert.deepEqual(made.sections[0].items.map((i) => i.value), ["14", "3"]);
+  assert.match(made.lineInfo.totalText, /^3 /);
+  // Nothing at all of a value the player should not even hear about
+  const aura = ["aura", { name: "Verhüllte Aura", mod: 7, nameIsLocalized: true, veiled: { kind: "silent" } }];
+  const [silent] = await adapter.buildBreakdowns({ id: "v3", rolls: [against([12, 20, 19], -8, [aura])], flags: {} });
+  assert.equal(JSON.stringify(silent).includes("Aura"), false);
+});
+
+test("dsa-41 a line that names the magic resistance stands there even when it is 0", async () => {
+  installVeiled();
+  const adapter = await load();
+  const roll = skill([4, 5, 6], { pool: 14, cap: 14, data: { skillType: "spell", modifiers: [["magicResistance", { name: "Magieresistenz", mod: 0, veiled: { kind: "mr" } }]] } });
+  roll.total = 14;
+  const [breakdown] = await adapter.buildBreakdowns({ id: "v4", rolls: [roll], flags: {} });
+  assert.deepEqual(breakdown.modifiers.map((m) => [m.sourceLabel, m.valueText]), [["Höchste MR der Ziele", "?"]]);
+});
+
+test("dsa-41 the GM and a world without the setting read everything", async () => {
+  for (const options of [{ isGM: true }, { hides: false }]) {
+    installVeiled(options);
+    const adapter = await load();
+    const [breakdown] = await adapter.buildBreakdowns({ id: "v5", rolls: [against([12, 20, 19], -1)], flags: {} });
+    assert.deepEqual(breakdown.modifiers.map((m) => [m.sourceLabel, m.valueText]), [["Individuell", "+1"], ["Magieresistenz", "+10"]]);
+    assert.ok(breakdown.sections[0].items.some((i) => i.value === "14 − 11 = 3"));
+    assert.equal(breakdown.staticModifierText, undefined);
+  }
+});
+
+test("dsa-41 no chance for a reader who is not told a value that counts", async () => {
+  install();
+  const { dsaChance } = await importStable("scripts/dsa-targets.js");
+  const roll = against([12, 20, 19], -1);
+  assert.equal(dsaChance({ roll, env: { dsaHidesValues: true } }), null);
+  assert.ok(dsaChance({ roll, env: {} }).probability > 0);
+  const open = skill([4, 5, 6], { pool: 14, cap: 14 });
+  assert.ok(dsaChance({ roll: open, env: { dsaHidesValues: true } }).probability > 0);
+});

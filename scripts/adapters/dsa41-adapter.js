@@ -2,8 +2,8 @@ import { GenericRollAdapter } from "./generic-adapter.js";
 import { parseRoll, summarizeBreakdown } from "../formula-parser.js";
 import { ensureSystemTranslationsLoaded } from "../settings.js";
 import { evaluateSkillCheck } from "../dsa-rules.js";
-import { evaluateD20Model } from "../dsa-targets.js";
-import { readD20Roll, readSkillRoll } from "../dsa-roll-data.js";
+import { dsaHidesValues, evaluateD20Model } from "../dsa-targets.js";
+import { hasVeiled, readD20Roll, readSkillRoll } from "../dsa-roll-data.js";
 import { getSpeakerActor } from "../roll-actors.js";
 import { createDataModifier, createItem, createPill, createSection, finalizeBreakdown, systemText } from "./system-adapter-utils.js";
 
@@ -77,8 +77,28 @@ function dsaModifier(entry) {
   return { ...createDataModifier(entry), valueText: signed(entry.value) };
 }
 
-function addModifiers(breakdown, model) {
+// "MR von Kriegerin": the row stands there even at 0, its absence would tell. The system words it on its card and window.
+function veiledModifier(modifier) {
+  const { kind, of } = modifier.veiled;
+  const text = of ? globalThis.game?.i18n?.format?.(`DSA.veiled.of.${kind}`, { name: of }) : localize(`DSA.veiled.all.${kind}`);
+  const label = text && !text.startsWith("DSA.") ? text : modifierLabel(modifier);
+  return { ...createDataModifier({ label, value: 0, detail: localize("DSA.veiled.help") }), expression: "?", valueText: "?" };
+}
+
+// The total as the card says it: "+1 und MR"
+function openTotalText(model, total) {
+  const kinds = [...new Set(model.modifiers.map((entry) => entry.veiled?.kind).filter((kind) => kind && kind !== "silent"))];
+  return [signed(total), ...kinds.map((kind) => localize(`DSA.veiled.and.${kind}`)).filter(Boolean)].join(" ");
+}
+
+// secret: this reader is not told a value of an enemy that counts here (its number, and everything that would give it away)
+function addModifiers(breakdown, model, secret = false) {
   for (const modifier of model.modifiers) {
+    if (secret && modifier.veiled) {
+      // a silent one is nothing the player should hear about at all
+      if (modifier.veiled.kind !== "silent") breakdown.modifiers.push(veiledModifier(modifier));
+      continue;
+    }
     if (!modifier.value) continue;
     breakdown.modifiers.push(dsaModifier({
       label: modifierLabel(modifier),
@@ -86,13 +106,14 @@ function addModifiers(breakdown, model) {
       detail: modifier.modifierType ? systemText(`Dsa41.ModifierType.${modifier.modifierType}`) : null
     }));
   }
-  if (model.unlisted) {
+  if (model.unlisted && !secret) {
     breakdown.modifiers.push(dsaModifier({ label: systemText("Dsa41.Modifier"), value: model.unlisted, confidence: "derived" }));
   }
   breakdown.totalStaticModifier = breakdown.modifiers.reduce((sum, entry) => sum + entry.value, 0);
+  if (secret) breakdown.staticModifierText = openTotalText(model, breakdown.totalStaticModifier);
 }
 
-export function buildSkillBreakdown(model, roll, { rollIndex = 0 } = {}) {
+export function buildSkillBreakdown(model, roll, { rollIndex = 0, secret = false } = {}) {
   const kind = valueKind(model.skillType);
   const short = systemText(`Dsa41.Short.${kind}`);
   const points = systemText(`Dsa41.Points.${kind}`);
@@ -105,9 +126,12 @@ export function buildSkillBreakdown(model, roll, { rollIndex = 0 } = {}) {
     kept: model.kept
   });
   const breakdown = baseBreakdown(roll, rollIndex);
+  // The formula holds the effective value
+  if (secret) breakdown.formula = "";
   breakdown.diceTerms = result.perDie.map((entry, index) => {
     const attribute = model.attributes[index];
-    const label = result.deficit < 0 ? `${attributeLabel(attribute)} ${entry.usable}` : `${attributeLabel(attribute)} ${entry.attribute}`;
+    const lowered = result.deficit < 0 && !secret;
+    const label = lowered ? `${attributeLabel(attribute)} ${entry.usable}` : `${attributeLabel(attribute)} ${entry.attribute}`;
     return {
       expression: systemText("Dsa41.Die"),
       total: entry.die,
@@ -115,16 +139,16 @@ export function buildSkillBreakdown(model, roll, { rollIndex = 0 } = {}) {
       faces: 20,
       number: 1,
       sourceLabel: label,
-      sourceDetail: result.deficit < 0
+      sourceDetail: lowered
         ? systemText("Dsa41.AttributeLowered", { name: attributeName(attribute), value: entry.attribute, deficit: Math.abs(result.deficit) })
         : attributeName(attribute),
-      notes: [entry.ok ? systemText("Dsa41.DieOk") : systemText(result.spent <= result.pool ? "Dsa41.DieOver" : "Dsa41.DieOverOnly", { over: entry.over, short })],
+      notes: secret ? [] : [entry.ok ? systemText("Dsa41.DieOk") : systemText(result.spent <= result.pool ? "Dsa41.DieOver" : "Dsa41.DieOverOnly", { over: entry.over, short })],
       muted: false,
       lineSkip: true,
       confidence: "exact"
     };
   });
-  addModifiers(breakdown, model);
+  addModifiers(breakdown, model, secret);
   summarizeBreakdown(breakdown);
   breakdown.totalStaticModifier = breakdown.modifiers.reduce((sum, entry) => sum + entry.value, 0);
 
@@ -138,7 +162,7 @@ export function buildSkillBreakdown(model, roll, { rollIndex = 0 } = {}) {
     }
   }
   valueItems.push(createItem({ text: `${systemText(`Dsa41.Value.${kind}`)} (${short})`, value: String(model.skillValue) }));
-  if (model.modifier !== 0) {
+  if (model.modifier !== 0 && !secret) {
     valueItems.push(createItem({
       text: systemText(model.modifier > 0 ? "Dsa41.EffectiveHarder" : "Dsa41.EffectiveEasier", { short }),
       tag: result.deficit < 0 ? systemText("Dsa41.BelowZero") : null,
@@ -149,22 +173,22 @@ export function buildSkillBreakdown(model, roll, { rollIndex = 0 } = {}) {
   // The points of the effective value make up for dice above their attribute. What they cannot cover is missing.
   const madeUp = Math.min(result.spent, result.pool);
   const missing = Math.max(result.spent - result.pool, 0);
-  if (madeUp > 0 || missing === 0) {
+  if (!secret && (madeUp > 0 || missing === 0)) {
     valueItems.push(createItem({ text: systemText("Dsa41.Spent"), tooltip: systemText("Dsa41.SpentHint", { short }), value: String(madeUp) }));
   }
-  if (missing > 0) {
+  if (missing > 0 && !secret) {
     valueItems.push(createItem({ text: systemText("Dsa41.Missing"), tooltip: systemText("Dsa41.MissingHint", { short }), value: String(missing) }));
   }
-  if (result.raw >= 0 || result.success) {
+  if (secret ? result.success : result.raw >= 0 || result.success) {
     const tags = [];
     const kept = result.critical === "doubleOne" && Number.isFinite(model.kept);
     if (kept) tags.push(systemText("Dsa41.doubleOne"));
-    else if (result.capped) tags.push(systemText("Dsa41.Capped", { short }));
-    else if (result.success && result.raw < 1) tags.push(systemText("Dsa41.AtLeastOne"));
+    else if (!secret && result.capped) tags.push(systemText("Dsa41.Capped", { short }));
+    else if (!secret && result.success && result.raw < 1) tags.push(systemText("Dsa41.AtLeastOne"));
     valueItems.push(createItem({
       text: systemText("Dsa41.Left", { points }),
       tag: tags[0] ?? null,
-      tooltip: result.capped && !kept ? systemText("Dsa41.CappedHint", { short, cap: result.cap }) : null,
+      tooltip: result.capped && !kept && !secret ? systemText("Dsa41.CappedHint", { short, cap: result.cap }) : null,
       value: String(result.points)
     }));
   }
@@ -172,28 +196,29 @@ export function buildSkillBreakdown(model, roll, { rollIndex = 0 } = {}) {
   const pills = [
     createPill(`${short} ${model.skillValue}`, { tooltip: `${systemText(`Dsa41.Value.${kind}`)} ${model.skillValue}` }),
     createPill(systemText(result.success ? "Dsa41.Success" : "Dsa41.Failure"), { emphasis: true }),
-    // A failure by two 20s has no points worth naming
-    result.critical === "doubleTwenty" ? null : createPill(`${plain(result.points)} ${points}`, { emphasis: true })
+    // A failure by two 20s has no points worth naming, and how many are missing would tell the hidden value
+    result.critical === "doubleTwenty" || (secret && !result.success) ? null : createPill(`${plain(result.points)} ${points}`, { emphasis: true })
   ];
   if (result.critical) {
     pills.push(createPill(systemText(`Dsa41.${result.critical}`), { emphasis: true, tooltip: systemText(`Dsa41.${result.critical}Hint`) }));
   }
   const stored = Number.isFinite(model.storedTotal) ? model.storedTotal : null;
   const sections = [createSection(systemText("Dsa41.Check"), valueItems)];
-  if (stored !== null && stored !== result.points) {
+  if (stored !== null && stored !== result.points && !secret) {
     sections.push(createSection(null, [createItem({ text: systemText("Dsa41.Differs", { stored, points: result.points }), muted: true })]));
   }
   finalizeBreakdown(breakdown, { sections, pills, forceVisible: true });
   const pointText = `${plain(result.points)} ${points}`;
   breakdown.lineInfo = {
-    totalText: result.success ? pointText : result.critical === "doubleTwenty" ? systemText("Dsa41.Failure") : systemText("Dsa41.LineFailure", { points: pointText }),
+    totalText: result.success ? pointText : result.critical === "doubleTwenty" || secret ? systemText("Dsa41.Failure") : systemText("Dsa41.LineFailure", { points: pointText }),
     ...(result.critical ? { extra: [systemText(`Dsa41.${result.critical}`)] } : {})
   };
   return breakdown;
 }
 
-export function buildD20Breakdown(model, roll, { rollIndex = 0 } = {}) {
+export function buildD20Breakdown(model, roll, { rollIndex = 0, secret = false } = {}) {
   const breakdown = baseBreakdown(roll, rollIndex);
+  if (secret) breakdown.formula = "";
   const hasTarget = Number.isFinite(model.target);
   const result = hasTarget
     ? evaluateD20Model(model)
@@ -212,15 +237,15 @@ export function buildD20Breakdown(model, roll, { rollIndex = 0 } = {}) {
   });
   breakdown.diceTerms.push(die(model.die, null));
   if (model.confirm !== null) breakdown.diceTerms.push(die(model.confirm, systemText("Dsa41.Confirmation")));
-  addModifiers(breakdown, model);
+  addModifiers(breakdown, model, secret);
   summarizeBreakdown(breakdown);
   breakdown.totalStaticModifier = breakdown.modifiers.reduce((sum, entry) => sum + entry.value, 0);
 
-  const withMod = (value) => (model.modifier === 0 ? String(value) : `${value} ${model.modifier > 0 ? "+" : "−"} ${Math.abs(model.modifier)} = ${value + model.modifier}`);
+  const withMod = (value) => (model.modifier === 0 || secret ? String(value) : `${value} ${model.modifier > 0 ? "+" : "−"} ${Math.abs(model.modifier)} = ${value + model.modifier}`);
   const items = [];
   if (hasTarget) items.push(createItem({ text: systemText("Dsa41.TargetValue"), tooltip: systemText("Dsa41.TargetHint"), value: String(model.target) }));
   // Without a target and a modifier the die says it all
-  if (hasTarget || model.modifier !== 0) items.push(createItem({ text: systemText("Dsa41.RollWithModifier"), value: withMod(model.die) }));
+  if (!secret && (hasTarget || model.modifier !== 0)) items.push(createItem({ text: systemText("Dsa41.RollWithModifier"), value: withMod(model.die) }));
   const pills = [];
   if (hasTarget) pills.push(createPill(systemText("Dsa41.TargetPill", { target: model.target })));
   const extra = [];
@@ -248,9 +273,9 @@ export function buildD20Breakdown(model, roll, { rollIndex = 0 } = {}) {
   }
   const sections = [createSection(systemText("Dsa41.Check"), items)];
   finalizeBreakdown(breakdown, { sections, pills, forceVisible: true });
-  const total = model.die + model.modifier;
+  const total = secret ? model.die : model.die + model.modifier;
   breakdown.lineInfo = {
-    totalText: model.modifier === 0 ? String(total) : `${total} = ${model.die} ${model.modifier > 0 ? "+" : "−"} ${Math.abs(model.modifier)}`,
+    totalText: model.modifier === 0 || secret ? String(total) : `${total} = ${model.die} ${model.modifier > 0 ? "+" : "−"} ${Math.abs(model.modifier)}`,
     ...(extra.length ? { extra } : {})
   };
   return breakdown;
@@ -304,12 +329,13 @@ export class Dsa41RollAdapter extends GenericRollAdapter {
   async buildBreakdowns(message) {
     await ensureSystemTranslationsLoaded();
     const skipPrefixes = ["DSA.attackTarget", "DSA.zone"].map((key) => `${localize(key) ?? ""}:`).filter((text) => text !== ":");
+    const hidden = dsaHidesValues();
     return super.getMessageRolls(message)
       .map((roll, index) => {
         const skill = readSkillRoll(roll);
-        if (skill) return buildSkillBreakdown(skill, roll, { rollIndex: index });
+        if (skill) return buildSkillBreakdown(skill, roll, { rollIndex: index, secret: hidden && hasVeiled(skill) });
         const d20 = readD20Roll(roll, message, { skipPrefixes });
-        if (d20) return buildD20Breakdown(d20, roll, { rollIndex: index });
+        if (d20) return buildD20Breakdown(d20, roll, { rollIndex: index, secret: hidden && hasVeiled(d20) });
         // Damage, initiative and everything else keep the generic explanation
         const plain = parseRoll(roll, { adapterId: ID, rollIndex: index });
         if (plain) {

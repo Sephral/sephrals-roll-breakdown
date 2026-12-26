@@ -76,12 +76,9 @@
   font-weight: 700;
 }
 
-.srb-seg--label::before {
-  margin-inline-start: 0;
-}
-
 .srb-seg--label + .srb-seg::before {
-  content: none;
+  content: "";
+  margin: 0 0.3em 0 0;
 }
 
 .srb-seg-more {

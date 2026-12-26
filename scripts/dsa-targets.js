@@ -1,8 +1,18 @@
 // The target and the chance of a roll of the game system dsa-41. Pure over the roll and the message (see dsa-roll-data.js
 // for what is read where) and a small environment: env.dsaSkipPrefixes lists the localized prefixes of flavor lines that
-// carry no target value ("Target:", "Zone:").
+// carry no target value ("Target:", "Zone:"), env.dsaHidesValues says that this reader is not told the values of enemies.
 import { d20Chance, evaluateD20Check, skillChance } from "./dsa-rules.js";
-import { readD20Roll, readSkillRoll } from "./dsa-roll-data.js";
+import { hasVeiled, readD20Roll, readSkillRoll } from "./dsa-roll-data.js";
+
+// The setting of the system that keeps the values of enemies (their magic resistance) with the GM. The same question the chat
+// card of the system asks; older versions do not have it.
+export function dsaHidesValues() {
+  try {
+    return globalThis.game?.settings?.get?.("dsa-41", "hide-npc-values") === true && !globalThis.game?.user?.isGM;
+  } catch {
+    return false;
+  }
+}
 
 const skillCache = new Map();
 const CACHE_LIMIT = 40;
@@ -48,12 +58,14 @@ export function findDsaTarget({ roll, message, env = {} }) {
 }
 
 /**
- * The chance of success before the roll: { kind: "success", probability, rule, target?, detail } or null.
+ * The chance of success before the roll: { kind: "success", probability, rule, target?, detail } or null, also when it
+ * would tell a value of an enemy this reader does not know.
  * rule "skill": a 3d20 check, detail { effective, skillType, doubleOne, doubleTwenty }
  * rule "d20": a single d20 check against a target value, detail { naturals, combat, modifier }
  */
 export function dsaChance({ roll, message, env = {} }) {
   const skill = readSkillRoll(roll);
+  if (env.dsaHidesValues && skill && hasVeiled(skill)) return null;
   if (skill) {
     const chance = cachedSkillChance(skill);
     return {
@@ -64,7 +76,7 @@ export function dsaChance({ roll, message, env = {} }) {
     };
   }
   const model = readD20(roll, message, env);
-  if (!model || !Number.isFinite(model.target)) return null;
+  if (!model || !Number.isFinite(model.target) || (env.dsaHidesValues && hasVeiled(model))) return null;
   const chance = d20Chance({ target: model.target, modifier: model.modifier, naturals: model.naturals, confirms: model.combat });
   return {
     kind: "success",

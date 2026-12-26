@@ -10,6 +10,7 @@ import { buildTurningPoints, TURNING_MODES } from "./turning-points.js";
 import { naturalFromRoll } from "./luck.js";
 import { getSpeakerActor } from "./roll-actors.js";
 import { daggerheartHidesTargets } from "./daggerheart-targets.js";
+import { dsaHidesValues } from "./dsa-targets.js";
 import { openLuck } from "./luck-app.js";
 import { countFeature } from "./usage.mjs";
 import { tipUsed } from "./tips.mjs";
@@ -78,7 +79,8 @@ export function getChanceEnvironment(options = {}) {
     },
     pf2eShowsDcs: game.pf2e?.settings?.metagame?.dcs === true,
     daggerheartHidesTargets: daggerheartHidesTargets(),
-    dsaSkipPrefixes: game.system?.id === "dsa-41" ? ["DSA.attackTarget", "DSA.zone"].map((key) => `${game.i18n.localize(key)}:`) : []
+    dsaSkipPrefixes: game.system?.id === "dsa-41" ? ["DSA.attackTarget", "DSA.zone"].map((key) => `${game.i18n.localize(key)}:`) : [],
+    dsaHidesValues: game.system?.id === "dsa-41" && !options.assumeGM && dsaHidesValues()
   };
 }
 
@@ -284,7 +286,8 @@ function buildTemplateData(message, rawBreakdowns, options, expanded, rolls = nu
       unresolvedTerms: options.showUnknown
         ? breakdown.unresolvedTerms.map((term) => decorateTerm(term, labels.unresolvedTerm))
         : [],
-      totalStaticModifierText: formatSignedNumber(breakdown.totalStaticModifier),
+      // an adapter can word the sum itself, when a part of it stays with the GM
+      totalStaticModifierText: breakdown.staticModifierText ?? formatSignedNumber(breakdown.totalStaticModifier),
       rollTotalText: breakdown.rollTotal === null ? null : String(breakdown.rollTotal),
       chance: extras[index].chance,
       turning: extras[index].turning

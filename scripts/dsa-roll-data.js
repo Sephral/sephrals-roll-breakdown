@@ -53,12 +53,21 @@ export function readModifiers(data) {
         className: descriptor.class ? String(descriptor.class) : null,
         source: descriptor.source ? String(descriptor.source) : null,
         modifierType: descriptor.modifierType ?? null,
+        // a value of an enemy the system may keep from the players: { kind: "mr" | "rs" | "silent", of: name }
+        veiled: descriptor.veiled && typeof descriptor.veiled === "object"
+          ? { kind: String(descriptor.veiled.kind ?? ""), of: descriptor.veiled.of ? String(descriptor.veiled.of) : null }
+          : null,
         multiplier,
         mod,
         value: mod * multiplier
       };
     })
     .filter(Boolean);
+}
+
+// Whether a number of this roll comes from a value of an enemy that the players are not told
+export function hasVeiled(model) {
+  return model.modifiers.some((entry) => entry.veiled);
 }
 
 export function totalOfModifiers(modifiers) {

@@ -172,6 +172,7 @@ export function chanceText(chance, words = {}) {
 }
 
 export function bonusText(breakdown, words = {}) {
+  if (breakdown?.staticModifierText) return fill(words.bonus ?? "Bonus {value}", { value: breakdown.staticModifierText });
   const bonus = finite(breakdown?.totalStaticModifier);
   if (bonus === null || bonus === 0) return "";
   return fill(words.bonus ?? "Bonus {value}", { value: signed(bonus) });
