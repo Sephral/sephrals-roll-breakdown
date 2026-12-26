@@ -4,11 +4,13 @@
 import { d20Chance, evaluateD20Check, skillChance } from "./dsa-rules.js";
 import { hasVeiled, readD20Roll, readSkillRoll } from "./dsa-roll-data.js";
 
-// The setting of the system that keeps the values of enemies (their magic resistance) with the GM. The same question the chat
-// card of the system asks; older versions do not have it.
+// What this reader is not told, the same question the chat card of the system asks: true where the setting of the system
+// keeps the values of enemies (their magic resistance) with the GM, "unknown" for a player without it (the level of a poison
+// nobody recognised stays with the GM all the same). Older versions of the system do not have the setting.
 export function dsaHidesValues() {
   try {
-    return globalThis.game?.settings?.get?.("dsa-41", "hide-npc-values") === true && !globalThis.game?.user?.isGM;
+    if (globalThis.game?.user?.isGM) return false;
+    return globalThis.game?.settings?.get?.("dsa-41", "hide-npc-values") === true || "unknown";
   } catch {
     return false;
   }
@@ -65,7 +67,7 @@ export function findDsaTarget({ roll, message, env = {} }) {
  */
 export function dsaChance({ roll, message, env = {} }) {
   const skill = readSkillRoll(roll);
-  if (env.dsaHidesValues && skill && hasVeiled(skill)) return null;
+  if (skill && hasVeiled(skill, env.dsaHidesValues ?? false)) return null;
   if (skill) {
     const chance = cachedSkillChance(skill);
     return {
@@ -76,7 +78,7 @@ export function dsaChance({ roll, message, env = {} }) {
     };
   }
   const model = readD20(roll, message, env);
-  if (!model || !Number.isFinite(model.target) || (env.dsaHidesValues && hasVeiled(model))) return null;
+  if (!model || !Number.isFinite(model.target) || hasVeiled(model, env.dsaHidesValues ?? false)) return null;
   const chance = d20Chance({ target: model.target, modifier: model.modifier, naturals: model.naturals, confirms: model.combat });
   return {
     kind: "success",

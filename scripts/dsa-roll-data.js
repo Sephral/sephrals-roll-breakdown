@@ -53,7 +53,7 @@ export function readModifiers(data) {
         className: descriptor.class ? String(descriptor.class) : null,
         source: descriptor.source ? String(descriptor.source) : null,
         modifierType: descriptor.modifierType ?? null,
-        // a value of an enemy the system may keep from the players: { kind: "mr" | "rs" | "silent", of: name }
+        // a value of an enemy the system may keep from the players: { kind: "mr" | "rs" | "poison" | "disease" | "silent", of: name }
         veiled: descriptor.veiled && typeof descriptor.veiled === "object"
           ? { kind: String(descriptor.veiled.kind ?? ""), of: descriptor.veiled.of ? String(descriptor.veiled.of) : null }
           : null,
@@ -65,9 +65,18 @@ export function readModifiers(data) {
     .filter(Boolean);
 }
 
-// Whether a number of this roll comes from a value of an enemy that the players are not told
-export function hasVeiled(model) {
-  return model.modifiers.some((entry) => entry.veiled);
+// The level of a poison or a disease nobody recognised yet: only the GM knows it, whatever the setting says
+const UNKNOWN = new Set(["poison", "disease"]);
+
+// Whether this reader is not told a modifier. hides: true (values of enemies stay with the GM), "unknown" (only what nobody
+// recognised) or false (the GM reads everything), see dsaHidesValues
+export function isKept(modifier, hides) {
+  return Boolean(hides && modifier.veiled && (hides !== "unknown" || UNKNOWN.has(modifier.veiled.kind)));
+}
+
+// Whether a number of this roll comes from something the reader is not told
+export function hasVeiled(model, hides = true) {
+  return model.modifiers.some((entry) => isKept(entry, hides));
 }
 
 export function totalOfModifiers(modifiers) {

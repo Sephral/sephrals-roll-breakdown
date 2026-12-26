@@ -3,7 +3,7 @@ import { parseRoll, summarizeBreakdown } from "../formula-parser.js";
 import { ensureSystemTranslationsLoaded } from "../settings.js";
 import { evaluateSkillCheck } from "../dsa-rules.js";
 import { dsaHidesValues, evaluateD20Model } from "../dsa-targets.js";
-import { hasVeiled, readD20Roll, readSkillRoll } from "../dsa-roll-data.js";
+import { hasVeiled, isKept, readD20Roll, readSkillRoll } from "../dsa-roll-data.js";
 import { getSpeakerActor } from "../roll-actors.js";
 import { createDataModifier, createItem, createPill, createSection, finalizeBreakdown, systemText } from "./system-adapter-utils.js";
 
@@ -86,15 +86,16 @@ function veiledModifier(modifier) {
 }
 
 // The total as the card says it: "+1 und MR"
-function openTotalText(model, total) {
-  const kinds = [...new Set(model.modifiers.map((entry) => entry.veiled?.kind).filter((kind) => kind && kind !== "silent"))];
+function openTotalText(model, total, hides) {
+  const kinds = [...new Set(model.modifiers.filter((entry) => isKept(entry, hides)).map((entry) => entry.veiled.kind).filter((kind) => kind !== "silent"))];
   return [signed(total), ...kinds.map((kind) => localize(`DSA.veiled.and.${kind}`)).filter(Boolean)].join(" ");
 }
 
-// secret: this reader is not told a value of an enemy that counts here (its number, and everything that would give it away)
+// secret: this reader is not told a value that counts here (its number, and everything that would give it away), as
+// dsaHidesValues says it
 function addModifiers(breakdown, model, secret = false) {
   for (const modifier of model.modifiers) {
-    if (secret && modifier.veiled) {
+    if (isKept(modifier, secret)) {
       // a silent one is nothing the player should hear about at all
       if (modifier.veiled.kind !== "silent") breakdown.modifiers.push(veiledModifier(modifier));
       continue;
@@ -110,7 +111,7 @@ function addModifiers(breakdown, model, secret = false) {
     breakdown.modifiers.push(dsaModifier({ label: systemText("Dsa41.Modifier"), value: model.unlisted, confidence: "derived" }));
   }
   breakdown.totalStaticModifier = breakdown.modifiers.reduce((sum, entry) => sum + entry.value, 0);
-  if (secret) breakdown.staticModifierText = openTotalText(model, breakdown.totalStaticModifier);
+  if (secret) breakdown.staticModifierText = openTotalText(model, breakdown.totalStaticModifier, secret);
 }
 
 export function buildSkillBreakdown(model, roll, { rollIndex = 0, secret = false } = {}) {
@@ -333,9 +334,9 @@ export class Dsa41RollAdapter extends GenericRollAdapter {
     return super.getMessageRolls(message)
       .map((roll, index) => {
         const skill = readSkillRoll(roll);
-        if (skill) return buildSkillBreakdown(skill, roll, { rollIndex: index, secret: hidden && hasVeiled(skill) });
+        if (skill) return buildSkillBreakdown(skill, roll, { rollIndex: index, secret: hasVeiled(skill, hidden) && hidden });
         const d20 = readD20Roll(roll, message, { skipPrefixes });
-        if (d20) return buildD20Breakdown(d20, roll, { rollIndex: index, secret: hidden && hasVeiled(d20) });
+        if (d20) return buildD20Breakdown(d20, roll, { rollIndex: index, secret: hasVeiled(d20, hidden) && hidden });
         // Damage, initiative and everything else keep the generic explanation
         const plain = parseRoll(roll, { adapterId: ID, rollIndex: index });
         if (plain) {

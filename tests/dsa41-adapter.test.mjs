@@ -183,7 +183,7 @@ test("dsa-41 two 1s keep the points the check names", async () => {
 });
 
 // The system keeps the magic resistance of an enemy with the GM (setting hide-npc-values), its card names the row without the number
-const VEILED = { "DSA.veiled.and.mr": "und MR", "DSA.veiled.all.mr": "Höchste MR der Ziele", "DSA.veiled.help": "Diesen Wert kennt nur die Spielleitung." };
+const VEILED = { "DSA.veiled.and.poison": "und Gift", "DSA.veiled.all.poison": "Unbekanntes Gift", "DSA.veiled.and.mr": "und MR", "DSA.veiled.all.mr": "Höchste MR der Ziele", "DSA.veiled.help": "Diesen Wert kennt nur die Spielleitung." };
 function installVeiled({ isGM = false, hides = true } = {}) {
   install();
   const { game } = globalThis;
@@ -243,6 +243,22 @@ test("dsa-41 the GM and a world without the setting read everything", async () =
     assert.ok(breakdown.sections[0].items.some((i) => i.value === "14 − 11 = 3"));
     assert.equal(breakdown.staticModifierText, undefined);
   }
+});
+
+test("dsa-41 the level of a poison nobody recognised is for the GM alone, also without the setting", async () => {
+  const die = new DSADie([{ result: 13, active: true }]);
+  const check = { formula: "1dz + 13", total: 26, dice: [die], terms: [die, new OperatorTerm("+"), new NumericTerm(13)], data: { modifiers: [
+    ["poisonLevel", { name: "Giftstufe", mod: 12, nameIsLocalized: true, veiled: { kind: "poison" } }],
+    ["mr", { name: "Magieresistenz", mod: 1, nameIsLocalized: true, veiled: { kind: "mr" } }]] } };
+  const rows = async (options) => {
+    installVeiled(options);
+    const adapter = await load();
+    const [breakdown] = await adapter.buildBreakdowns({ id: "p1", flavor: "Konstitution (13) Fehlschlag", rolls: [check], flags: {} });
+    return [breakdown.modifiers.map((m) => [m.sourceLabel, m.valueText]), breakdown.lineInfo.totalText, breakdown.staticModifierText];
+  };
+  assert.deepEqual(await rows({ hides: false }), [[["Unbekanntes Gift", "?"], ["Magieresistenz", "+1"]], "13", "+1 und Gift"]);
+  assert.deepEqual(await rows({ hides: true }), [[["Unbekanntes Gift", "?"], ["Höchste MR der Ziele", "?"]], "13", "+0 und Gift und MR"]);
+  assert.deepEqual(await rows({ isGM: true, hides: false }), [[["Giftstufe", "+12"], ["Magieresistenz", "+1"]], "26 = 13 + 13", undefined]);
 });
 
 test("dsa-41 no chance for a reader who is not told a value that counts", async () => {
