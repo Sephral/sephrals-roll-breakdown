@@ -124,7 +124,8 @@ export function buildSkillBreakdown(model, roll, { rollIndex = 0, secret = false
     skillValue: model.skillValue,
     modifier: model.modifier,
     cap: model.cap,
-    kept: model.kept
+    kept: model.kept,
+    automatic: model.automatic
   });
   const breakdown = baseBreakdown(roll, rollIndex);
   // The formula holds the effective value

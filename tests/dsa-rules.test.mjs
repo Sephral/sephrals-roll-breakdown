@@ -41,6 +41,19 @@ test("3d20 check: double 1 always succeeds with at least 1 point, double 20 alwa
   assert.equal(twenty.success, false);
 });
 
+test("3d20 check: a prayer has no automatic success or failure", () => {
+  const twenties = evaluateSkillCheck({ attributes: [14, 15, 15], dice: [20, 20, 20], skillValue: 18, modifier: -7, automatic: false });
+  assert.equal(twenties.critical, null);
+  assert.equal(twenties.success, true);
+  assert.equal(twenties.points, 9);
+  const ones = evaluateSkillCheck({ attributes: [14, 15, 15], dice: [1, 1, 20], skillValue: 2, automatic: false });
+  assert.equal(ones.critical, null);
+  assert.equal(ones.success, false);
+  const chance = skillChance({ attributes: [14, 15, 15], skillValue: 18, modifier: -7, automatic: false });
+  assert.equal(chance.success, 1);
+  assert.equal(chance.doubleTwenty, 0);
+});
+
 test("3d20 check: a skill value of 0 still yields 1 point on a success in the current system, not in the old one", () => {
   const now = evaluateSkillCheck({ attributes: ATTR, dice: [5, 5, 5], skillValue: 0 });
   assert.equal(now.points, 1);

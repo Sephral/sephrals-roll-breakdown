@@ -21,10 +21,10 @@ const CACHE_LIMIT = 40;
 
 // The 8000 dice results of a 3d20 check are counted once per set of numbers.
 function cachedSkillChance(model) {
-  const key = JSON.stringify([model.attributes.map((entry) => entry.value), model.skillValue, model.modifier, model.cap]);
+  const key = JSON.stringify([model.attributes.map((entry) => entry.value), model.skillValue, model.modifier, model.cap, model.automatic]);
   let chance = skillCache.get(key);
   if (!chance) {
-    chance = skillChance({ attributes: model.attributes.map((entry) => entry.value), skillValue: model.skillValue, modifier: model.modifier, cap: model.cap });
+    chance = skillChance({ attributes: model.attributes.map((entry) => entry.value), skillValue: model.skillValue, modifier: model.modifier, cap: model.cap, automatic: model.automatic });
     if (skillCache.size >= CACHE_LIMIT) skillCache.clear();
     skillCache.set(key, chance);
   }

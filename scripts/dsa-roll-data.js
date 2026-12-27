@@ -118,7 +118,7 @@ function skillValueOf(parsed, modifier) {
 /**
  * Reads a 3d20 check. Returns null when the roll is none.
  * { kind: "skill", attributes: [{ value, name }], dice: [n, n, n], skillValue, modifier, modifiers, cap, effective,
- *   storedTotal, skillType, baseValue, bonuses: [{ name, value }], consistent }
+ *   storedTotal, automatic, skillType, baseValue, bonuses: [{ name, value }], consistent }
  */
 export function readSkillRoll(roll) {
   const dice = diceOf(roll);
@@ -159,6 +159,8 @@ export function readSkillRoll(roll) {
     fromCheck: Boolean(stored),
     // Newer versions keep the points on two 1s and name how many are left
     kept: number(check?.kept),
+    // A prayer has no automatic success or failure there
+    automatic: !(stored && data.skillType === "liturgy"),
     effective,
     storedTotal: number(roll?.total),
     skillType: typeof data.skillType === "string" ? data.skillType : "talent",

@@ -143,6 +143,11 @@ test("a 3d20 check takes skill value and modifier from roll.data.check", () => {
   assert.equal(model.skillValue, 13);
   assert.equal(model.modifier, 5);
   assert.equal(model.unlisted, 5);
+  assert.equal(model.automatic, true);
+  // a prayer has no automatic results, an older version without the check counts them
+  const prayer = (check) => readSkillRoll(skillRoll([20, 20, 20], { pool: 25, cap: 18, data: { skillType: "liturgy", ...check } }));
+  assert.equal(prayer({ check: { skillValue: 18, mod: -7 } }).automatic, false);
+  assert.equal(prayer({}).automatic, true);
   // a skill value of 0 is no guess from the cap here
   const zero = readSkillRoll(skillRoll([5, 5, 5], { pool: 0, cap: 1, data: { check: { skillValue: 0, mod: 0 } } }));
   assert.equal(zero.skillValue, 0);

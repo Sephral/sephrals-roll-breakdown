@@ -9,6 +9,7 @@
 //   points left = pool - sum over the dice of (die - attribute), counting only dice above their attribute
 //   The points left never exceed the skill value (at least 1 on a success in the current system).
 //   Two or more 20s always fail, two or more 1s always succeed, anything else succeeds with points left >= 0.
+//   The check of a prayer knows neither (automatic: false).
 // Single d20 check:
 //   a natural 1 succeeds, a natural 20 fails, anything else succeeds when die + modifier <= target.
 //   Attacks and parries confirm a 1 or a 20 with a second d20 (confirmed when second + modifier <= target for a 1,
@@ -28,12 +29,12 @@ function whole(value, fallback = 0) {
 
 /**
  * The result of one 3d20 check.
- * input: { attributes: [3 numbers], dice: [3 numbers], skillValue, modifier = 0, cap = null, minOne = true }
+ * input: { attributes: [3 numbers], dice: [3 numbers], skillValue, modifier = 0, cap = null, minOne = true, automatic = true }
  *   modifier: the total modifier of the system (positive = harder)
  *   cap: the highest points left the formula allows (the system's formula holds it); default skill value (at least 1 with minOne)
  * Returns { effective, deficit, pool, perDie, spent, raw, cap, capped, points, success, critical }.
  */
-export function evaluateSkillCheck({ attributes, dice, skillValue, modifier = 0, cap = null, minOne = true, kept = null } = {}) {
+export function evaluateSkillCheck({ attributes, dice, skillValue, modifier = 0, cap = null, minOne = true, kept = null, automatic = true } = {}) {
   const taw = whole(skillValue);
   const mod = whole(modifier);
   const effective = taw - mod;
@@ -53,7 +54,7 @@ export function evaluateSkillCheck({ attributes, dice, skillValue, modifier = 0,
   const left = Math.min(raw, limit);
   const ones = perDie.filter((entry) => entry.die === LUCKY).length;
   const twenties = perDie.filter((entry) => entry.die === BOTCH).length;
-  const critical = twenties >= 2 ? "doubleTwenty" : ones >= 2 ? "doubleOne" : null;
+  const critical = !automatic ? null : twenties >= 2 ? "doubleTwenty" : ones >= 2 ? "doubleOne" : null;
   const success = critical === "doubleTwenty" ? false : critical === "doubleOne" ? true : left >= 0;
   // A success always yields at least 1 point in the current system
   // Two 1s keep the points the check names
@@ -66,7 +67,7 @@ export function evaluateSkillCheck({ attributes, dice, skillValue, modifier = 0,
  * Returns { success, doubleOne, doubleTwenty, atLeast(n) } with probabilities from 0 to 1.
  * atLeast(n): the chance of a success with n points left or more.
  */
-export function skillChance({ attributes, skillValue, modifier = 0, cap = null, minOne = true } = {}) {
+export function skillChance({ attributes, skillValue, modifier = 0, cap = null, minOne = true, automatic = true } = {}) {
   const total = FACES ** 3;
   let success = 0;
   let doubleOne = 0;
@@ -75,7 +76,7 @@ export function skillChance({ attributes, skillValue, modifier = 0, cap = null, 
   for (let a = 1; a <= FACES; a++) {
     for (let b = 1; b <= FACES; b++) {
       for (let c = 1; c <= FACES; c++) {
-        const result = evaluateSkillCheck({ attributes, dice: [a, b, c], skillValue, modifier, cap, minOne });
+        const result = evaluateSkillCheck({ attributes, dice: [a, b, c], skillValue, modifier, cap, minOne, automatic });
         if (result.critical === "doubleOne") doubleOne++;
         if (result.critical === "doubleTwenty") doubleTwenty++;
         if (result.success) {
