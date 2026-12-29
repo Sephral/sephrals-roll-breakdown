@@ -106,7 +106,11 @@ export function describeOutcome({ system = null, attack = false, total, natural 
     if (attack) return { kind: ["fumble", "miss", "hit", "crit"][degree], delta };
     return { kind: ["criticalFailure", "failure", "success", "criticalSuccess"][degree], delta };
   }
-  if (system === "dsa-41") return typeof target.success === "boolean" ? { kind: target.success ? "dsaSuccess" : "dsaFailure", delta: null } : null;
+  if (system === "dsa-41") {
+    if (typeof target.success !== "boolean") return null;
+    if (target.badTrait) return { kind: target.success ? "dsaResisted" : "dsaYielded", delta: null };
+    return { kind: target.success ? "dsaSuccess" : "dsaFailure", delta: null };
+  }
   // Other systems: the total reaches the number or not. Against an armor class or a defense it reads as a hit.
   const hitsKind = target.kind === "ac" || target.kind === "defense" || target.kind === "evasion";
   const reached = sum >= value;
@@ -124,7 +128,9 @@ const OUTCOME_WORD = Object.freeze({
   criticalFailure: "outcomeCritFailure",
   // dsa-41 says success and failure with the words of the system
   dsaSuccess: "outcomeDsaSuccess",
-  dsaFailure: "outcomeDsaFailure"
+  dsaFailure: "outcomeDsaFailure",
+  dsaResisted: "outcomeDsaResisted",
+  dsaYielded: "outcomeDsaYielded"
 });
 
 function targetKindWord(kind, words) {
@@ -136,6 +142,8 @@ export function outcomeText(outcome, target, words = {}) {
   if (!outcome) return "";
   const result = words[OUTCOME_WORD[outcome.kind]];
   if (!result) return "";
+  // the head of the card names the value of the flaw already, and the chance still fits beside the longer word
+  if (target.badTrait) return result;
   return fill(words.versus ?? "{result} vs {kind} {target}", { result, kind: targetKindWord(target.kind, words), target: target.value });
 }
 

@@ -106,6 +106,19 @@ test("dsa-41 attack shows target, confirmation and the botch", async () => {
   assert.equal(breakdown.lineInfo.extra.length, 1);
 });
 
+test("dsa-41 a check on a flaw says whether the character resisted", async () => {
+  install();
+  const adapter = await load();
+  for (const [value, success, word] of [[2, true, "Not resisted"], [20, false, "Resisted"], [1, true, "Not resisted"]]) {
+    const die = new DSADie([{ result: value, active: true }]);
+    const roll = { formula: "1dz + 0", total: value, dice: [die], terms: [die, new OperatorTerm("+"), new NumericTerm(0)], data: { event: { kind: "attribute", success, badTrait: true, targetValue: 7 } } };
+    const [breakdown] = await adapter.buildBreakdowns({ id: `f${value}`, flavor: "Angst vor Spinnen (7)", rolls: [roll], flags: {} });
+    assert.equal(breakdown.pills[1].text, word);
+    assert.match(breakdown.sections[0].items[0].tooltip, /higher than this value/);
+    if (value === 20) assert.match(breakdown.pills[2].tooltip, /always resists/);
+  }
+});
+
 test("dsa-41 leaves other rolls to the generic explanation and other systems alone", async () => {
   install();
   const adapter = await load();

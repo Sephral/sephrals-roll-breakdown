@@ -222,8 +222,9 @@ export function parseFlavorTarget(flavor, { skipPrefixes = [] } = {}) {
 
 /**
  * Reads a single d20 check. Returns null when the roll is none.
- * { kind: "d20", die, confirm, modifier, modifiers, unlisted, target, naturals, combat, total }
+ * { kind: "d20", die, confirm, modifier, modifiers, unlisted, target, naturals, combat, badTrait, total }
  *   naturals: false for the rolls of the older code path that only compare die + modifier with the target
+ *   badTrait: a check on a flaw of the character, better failed: whoever rolls over the value has resisted it
  */
 export function readD20Roll(roll, message = null, { skipPrefixes = [] } = {}) {
   const dice = diceOf(roll);
@@ -253,6 +254,8 @@ export function readD20Roll(roll, message = null, { skipPrefixes = [] } = {}) {
     naturals: event ? true : data.is3d20Roll !== false,
     event,
     combat,
+    // a repeated roll that did not count has no event, but still says what it was
+    badTrait: data.event?.badTrait === true || data.luckCheck?.badTrait === true,
     total: number(roll?.total)
   };
 }

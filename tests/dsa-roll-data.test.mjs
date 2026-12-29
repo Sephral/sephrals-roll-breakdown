@@ -109,6 +109,30 @@ test("the outcome in the line uses the words of the system for dsa-41", async ()
   assert.equal(outcomeText(outcome, { value: 15, kind: "value" }, words), "Misserfolg gegen Wert 15");
 });
 
+test("a check on a flaw is better failed: result and chance speak for the character", async () => {
+  const { describeOutcome, outcomeText } = await import("../scripts/line-parts.js");
+  const { describeChance } = await import("../scripts/chance-target.js");
+  const { naturalsOfRoll } = await import("../scripts/luck.js");
+  const flaw = (die, success) => d20Roll([die], 0, { cc: false, data: { event: { kind: "attribute", success, badTrait: true, targetValue: 7 } } });
+  const words = { versus: "{result} gegen {kind} {target}", outcomeDsaResisted: "Widerstanden", outcomeDsaYielded: "Nicht widerstanden", kinds: { value: "Wert" } };
+  const line = (roll) => {
+    const target = findDsaTarget({ roll, message: {} });
+    return outcomeText(describeOutcome({ system: "dsa-41", total: roll.total, target }), target, words);
+  };
+  assert.equal(line(flaw(2, true)), "Nicht widerstanden");
+  assert.equal(line(flaw(20, false)), "Widerstanden");
+  // 7 of 20 results yield to it
+  const chance = dsaChance({ roll: flaw(2, true), message: {} });
+  assert.equal(chance.rule, "dsa-trait");
+  assert.ok(Math.abs(chance.probability - 13 / 20) < 1e-9);
+  assert.equal(describeChance(chance, { percent: "{value} %", success: "Erfolgschance: {percent}", dsaTrait: "Chance zu widerstehen: {percent}", dsaTraitHint: "Wert {target}" }).hint, "Wert 7");
+  // a second roll that did not count carries no event, its card still says what it was
+  const kept = d20Roll([5], 0, { cc: false, data: { luckCheck: { target: 7, badTrait: true } } });
+  assert.equal(findDsaTarget({ roll: kept, message: { flavor: "Angst vor Spinnen (7)" } }).success, false);
+  // the high die is the good one here, it would count as bad luck
+  assert.deepEqual(naturalsOfRoll(flaw(20, false), "dsa-41"), []);
+});
+
 test("the system's event wins over the flavor text, the flavor stays the fallback", async () => {
   const { evaluateD20Model } = await import("../scripts/dsa-targets.js");
   const event = { kind: "attack", success: true, critical: false, luckyRoll: true, targetValue: 15 };

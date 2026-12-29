@@ -1,6 +1,6 @@
 // The translated words of the short line, the chance and the turning points. Shared by the chat card and the window that
 // customizes the line (line-app.js).
-import { localize } from "./settings.js";
+import { localize, localizeSystemTranslation } from "./settings.js";
 
 // A word of the game system dsa-41 (its own translation), otherwise the module's own word
 function systemWord(systemKey, ownKey) {
@@ -34,6 +34,8 @@ export function getLineWords(rollLabel = "Roll") {
     outcomeCritFailure: localize("Line.OutcomeCritFailure"),
     outcomeDsaSuccess: systemWord("DSA.success", "Line.OutcomeSuccess"),
     outcomeDsaFailure: systemWord("DSA.failed", "Line.OutcomeFailure"),
+    outcomeDsaResisted: systemWord("DSA.badTrait.resisted", "Line.OutcomeSuccess"),
+    outcomeDsaYielded: systemWord("DSA.badTrait.yielded", "Line.OutcomeFailure"),
     marginOver: localize("Line.MarginOver"),
     marginUnder: localize("Line.MarginUnder"),
     marginExact: localize("Line.MarginExact"),
@@ -90,6 +92,8 @@ export function getChanceWords() {
     dsaSkillHint: localize("Chance.DsaSkillHint"),
     dsaCheckHint: localize("Chance.DsaCheckHint"),
     dsaPlainHint: localize("Chance.DsaPlainHint"),
+    dsaTrait: localizeSystemTranslation("SRB.Dsa41.TraitChance"),
+    dsaTraitHint: localizeSystemTranslation("SRB.Dsa41.TraitChanceHint"),
     dsaShort: (skillType) => localize(`Chance.DsaShort.${dsaValueKind(skillType)}`),
     percent: localize("Chance.Percent"),
     under: localize("Chance.Under"),

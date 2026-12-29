@@ -56,11 +56,11 @@ export function naturalFromRoll(roll) {
 
 // The natural d20 results a roll counts for the luck of its roller. Higher always means luckier here: in dsa-41 a low die is
 // the good one, so its dice (each die of a 3d20 check, the die of a single d20 check) count as 21 minus the result and the
-// numbers read the same way as everywhere else.
+// numbers read the same way as everywhere else. A check on a flaw is left out: there the high die is the good one.
 export function naturalsOfRoll(roll, systemId = null) {
   if (systemId === "dsa-41") {
     const skill = readSkillRoll(roll);
-    const dice = skill ? skill.dice : (() => { const single = readD20Roll(roll); return single ? [single.die] : []; })();
+    const dice = skill ? skill.dice : (() => { const single = readD20Roll(roll); return single && !single.badTrait ? [single.die] : []; })();
     return dice.filter((value) => Number.isInteger(value) && value >= 1 && value <= 20).map((value) => 21 - value);
   }
   const natural = naturalFromRoll(roll);

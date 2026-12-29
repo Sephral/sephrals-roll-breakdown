@@ -245,14 +245,14 @@ export function buildD20Breakdown(model, roll, { rollIndex = 0, secret = false }
 
   const withMod = (value) => (model.modifier === 0 || secret ? String(value) : `${value} ${model.modifier > 0 ? "+" : "−"} ${Math.abs(model.modifier)} = ${value + model.modifier}`);
   const items = [];
-  if (hasTarget) items.push(createItem({ text: systemText("Dsa41.TargetValue"), tooltip: systemText("Dsa41.TargetHint"), value: String(model.target) }));
+  if (hasTarget) items.push(createItem({ text: systemText("Dsa41.TargetValue"), tooltip: systemText(model.badTrait ? "Dsa41.TraitHint" : "Dsa41.TargetHint"), value: String(model.target) }));
   // Without a target and a modifier the die says it all
   if (!secret && (hasTarget || model.modifier !== 0)) items.push(createItem({ text: systemText("Dsa41.RollWithModifier"), value: withMod(model.die) }));
   const pills = [];
   if (hasTarget) pills.push(createPill(systemText("Dsa41.TargetPill", { target: model.target })));
   const extra = [];
   if (result) {
-    pills.push(createPill(systemText(result.success ? "Dsa41.Success" : "Dsa41.Failure"), { emphasis: true }));
+    pills.push(createPill(systemText(model.badTrait ? (result.good ? "Dsa41.Resisted" : "Dsa41.Yielded") : result.success ? "Dsa41.Success" : "Dsa41.Failure"), { emphasis: true }));
     if (result.special) {
       const word = result.special === "lucky" ? "Lucky" : "Botch";
       if (model.confirm !== null) {
@@ -268,7 +268,7 @@ export function buildD20Breakdown(model, roll, { rollIndex = 0, secret = false }
         extra.push(text);
       } else {
         const text = systemText(`Dsa41.Natural${word}`);
-        pills.push(createPill(text, { emphasis: true, tooltip: systemText(`Dsa41.Natural${word}Hint`) }));
+        pills.push(createPill(text, { emphasis: true, tooltip: systemText(`Dsa41.Natural${word}${model.badTrait ? "Trait" : ""}Hint`) }));
         extra.push(text);
       }
     }

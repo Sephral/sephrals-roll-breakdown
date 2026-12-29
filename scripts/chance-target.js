@@ -128,9 +128,10 @@ export function describeChance(chance, words = {}) {
   if (!percent) return null;
   if (chance.rule?.startsWith("dsa-")) {
     const d = chance.detail ?? {};
-    const hints = { "dsa-skill": words.dsaSkillHint, "dsa-d20": words.dsaCheckHint, "dsa-plain": words.dsaPlainHint };
+    const hints = { "dsa-skill": words.dsaSkillHint, "dsa-d20": words.dsaCheckHint, "dsa-plain": words.dsaPlainHint, "dsa-trait": words.dsaTraitHint };
+    const text = chance.rule === "dsa-trait" ? words.dsaTrait : words.success;
     return {
-      text: String(words.success ?? "Chance of success: {percent}").replace("{percent}", percent),
+      text: String(text ?? "Chance of success: {percent}").replace("{percent}", percent),
       hint: String(hints[chance.rule] ?? "").replace("{target}", chance.target ?? "").replace("{effective}", d.effective ?? "").replace("{short}", words.dsaShort?.(d.skillType) ?? ""),
       probability: chance.probability,
       kind: "success"

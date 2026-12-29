@@ -33,7 +33,13 @@ function cachedSkillChance(model) {
 
 // The result of a single d20 check as the model reads it. The event of newer system versions (success, confirmed critical) wins over the
 // calculation, which stays for the original system and as the cross-check in the tests.
+// success is the one of the check itself, good says how it went for the character: a check on a flaw is better failed.
 export function evaluateD20Model(model) {
+  const result = judgeD20Model(model);
+  return { ...result, good: model.badTrait ? !result.success : result.success };
+}
+
+function judgeD20Model(model) {
   const result = evaluateD20Check({ die: model.die, modifier: model.modifier, target: model.target, confirm: model.confirm, naturals: model.naturals });
   const event = model.event;
   if (!event) return result;
@@ -56,7 +62,7 @@ export function findDsaTarget({ roll, message, env = {} }) {
   if (!model) return { skip: true };
   if (!Number.isFinite(model.target)) return null;
   const result = evaluateD20Model(model);
-  return { value: model.target, kind: "value", known: true, needs: null, rollType: "dsa-d20", success: result.success };
+  return { value: model.target, kind: "value", known: true, needs: null, rollType: "dsa-d20", success: result.good, ...(model.badTrait ? { badTrait: true } : {}) };
 }
 
 /**
@@ -64,6 +70,7 @@ export function findDsaTarget({ roll, message, env = {} }) {
  * would tell a value of an enemy this reader does not know.
  * rule "skill": a 3d20 check, detail { effective, skillType, doubleOne, doubleTwenty }
  * rule "d20": a single d20 check against a target value, detail { naturals, combat, modifier }
+ * rule "dsa-trait": a check on a flaw, the chance to resist it
  */
 export function dsaChance({ roll, message, env = {} }) {
   const skill = readSkillRoll(roll);
@@ -82,8 +89,8 @@ export function dsaChance({ roll, message, env = {} }) {
   const chance = d20Chance({ target: model.target, modifier: model.modifier, naturals: model.naturals, confirms: model.combat });
   return {
     kind: "success",
-    probability: chance.success,
-    rule: model.naturals ? "dsa-d20" : "dsa-plain",
+    probability: model.badTrait ? 1 - chance.success : chance.success,
+    rule: model.badTrait ? "dsa-trait" : model.naturals ? "dsa-d20" : "dsa-plain",
     target: model.target,
     targetKind: "value",
     detail: { naturals: model.naturals, combat: model.combat, modifier: model.modifier }
